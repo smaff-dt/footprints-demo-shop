@@ -5,7 +5,14 @@
 // appended to a log, one JSON line per visit: the ground truth sim/report.mjs
 // compares with Footprints.
 //
+// Some visitors are AI agents (sim/config.json, "actors" and "agents"): they
+// move like software, not like people. Every visit logs who it really was
+// (actor, profile), so a people/agent classifier can be checked against it.
+// Every visit enters with ?fp_visit=<log id> and logs the Dynatrace cookies,
+// so each log line can be joined to its Dynatrace session.
+//
 // Usage: node sim/visit.mjs --site https://<owner>.github.io/footprints-demo-shop/ [--visits 25] [--log logs/visits.jsonl]
+//        [--actor person|agent-declared|agent-undeclared]   (forces one kind of visitor, for testing)
 import { chromium } from "playwright";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -20,6 +27,20 @@ const VISITS = Number(args.visits || config.visitsPerRun);
 const PARALLEL = Number(args.parallel || config.parallel);
 const LOG = args.log || "logs/visits.jsonl";
 const QUIET = !!process.env.QUIET;
+const FORCED_ACTOR = args.actor;
+// Visits to a local copy are tests: they still reach Dynatrace through the RUM tag, so mark them.
+const LOCAL = /^https?:\/\/(localhost|127\.0\.0\.1)(:|\/)/.test(SITE);
+
+/** person, agent-declared or agent-undeclared, by the shares in config.actors. */
+function pickActor() {
+  const r = Math.random();
+  const d = config.actors["agent-declared"];
+  const u = config.actors["agent-undeclared"];
+  return r < d ? "agent-declared" : r < d + u ? "agent-undeclared" : "person";
+}
+const AGENT_PROFILE = { "agent-declared": "declared", "agent-undeclared": "undeclared" };
+/** Adds a query parameter, keeping the ones already there. */
+const withParam = (url, key, value) => url + (url.includes("?") ? "&" : "?") + `${key}=${encodeURIComponent(value)}`;
 
 const UA = {
   desktop: [
@@ -72,9 +93,11 @@ function boxesInPage() {
 }
 
 async function visit(browser, n) {
-  const mobile = chance(1 - config.devices.desktopShare);
-  const size = weighted(mobile ? config.devices.mobile : config.devices.desktop);
-  const ua = pick(UA[mobile ? size.ua : "desktop"]);
+  const actor = FORCED_ACTOR || pickActor();
+  const agent = AGENT_PROFILE[actor] ? config.agents[AGENT_PROFILE[actor]] : null;
+  const mobile = agent ? false : chance(1 - config.devices.desktopShare);
+  const size = agent ? agent.viewport : weighted(mobile ? config.devices.mobile : config.devices.desktop);
+  const ua = agent ? agent.userAgent : pick(UA[mobile ? size.ua : "desktop"]);
   const ctx = await browser.newContext({
     viewport: { width: size.width, height: size.height },
     isMobile: mobile,
@@ -85,7 +108,19 @@ async function visit(browser, n) {
   });
   await ctx.addInitScript(TRACK_SCRIPT);
   const page = await ctx.newPage();
-  const log = { id: randomUUID(), at: new Date().toISOString(), mobile, width: size.width, height: size.height, views: [], converted: false };
+  const log = {
+    id: randomUUID(),
+    at: new Date().toISOString(),
+    actor,
+    profile: agent ? AGENT_PROFILE[actor] : mobile ? "person-mobile" : "person-desktop",
+    ...(LOCAL ? { tag: "local-test" } : {}),
+    mobile,
+    width: size.width,
+    height: size.height,
+    views: [],
+    converted: false,
+  };
+  const agentPause = () => (agent ? sleep(between(agent.pause.minMs, agent.pause.maxMs)) : pause());
   let view = null;
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -137,6 +172,18 @@ async function visit(browser, n) {
   async function click(selector, key, { times = 1, gapMs = [120, 300], kind = "click" } = {}) {
     const el = page.locator(selector).first();
     if (!(await el.isVisible().catch(() => false))) return false;
+    if (agent) {
+      // An agent jumps to the element (no wheel) and clicks its exact centre, with no mouse path.
+      await el.scrollIntoViewIfNeeded().catch(() => {});
+      const b = await el.boundingBox();
+      if (!b) return false;
+      const ax = b.x + b.width / 2;
+      const ay = b.y + b.height / 2;
+      await page.mouse.click(ax, ay);
+      const asy = await page.evaluate("scrollY").catch(() => 0);
+      view.events.push({ kind, key, times: 1, x: Math.round(ax), y: Math.round(ay + asy), t: Date.now() - view.at });
+      return true;
+    }
     const box0 = await el.boundingBox();
     await scrollTo((await page.evaluate("scrollY")) + box0.y);
     // The spot must be on the element itself, not on something over it (the
@@ -168,7 +215,9 @@ async function visit(browser, n) {
   }
   async function type(selector, key, text) {
     if (!(await click(selector, key, { kind: "type" }))) return false;
-    await page.keyboard.type(text, { delay: between(60, 140) });
+    // People type key by key; an agent fills the whole field in one go.
+    if (agent) await page.locator(selector).first().fill(text);
+    else await page.keyboard.type(text, { delay: between(60, 140) });
     return true;
   }
   /** Clicks something that loads another page. */
@@ -307,14 +356,65 @@ async function visit(browser, n) {
     return false;
   }
 
-  try {
-    const fromNewsletter = chance(config.entry.homeFromNewsletter);
-    const startUrl = chance(config.entry.home)
-      ? SITE + (fromNewsletter ? "?utm_source=newsletter&utm_medium=email" : "")
-      : SITE + "product/" + pick(["SKY-100", "SKY-130", "DOB-200", "BIN-1050", "EYE-KIT"]);
-    log.entry = pathOf(startUrl) + (fromNewsletter ? "?utm_source=newsletter" : "");
-    await page.goto(startUrl, { waitUntil: "load" });
+  // ---- AI agents: direct and quick; they read the page text instead of scrolling.
+  const PRODUCT_IDS = ["SKY-100", "SKY-130", "TRV-70", "DOB-200", "BIN-1050", "BIN-842", "EYE-KIT", "FLT-SUN", "MNT-EQ3", "BK-ATLAS"];
+  const agentProductPages = agent ? Math.round(between(agent.productPages.min, agent.productPages.max)) : 0;
+  async function readText() {
+    const text = await page.locator("main").first().innerText({ timeout: 3000 }).catch(() => "");
+    view.read = (view.read || 0) + text.length;
+  }
+  async function openProductByUrl() {
+    await record();
+    await page.goto(SITE + "product/" + pick(PRODUCT_IDS), { waitUntil: "load" });
     await enter();
+    return true;
+  }
+  async function agentStep(p) {
+    await agentPause();
+    await readText();
+    if (p === "/" || p === "/index.html") return openProductByUrl();
+    if (p.startsWith("/product/")) {
+      productPages++;
+      if (chance(agent.addToCart)) return go("#add-to-cart", "add-to-cart");
+      return productPages < agentProductPages ? openProductByUrl() : false;
+    }
+    if (p.startsWith("/cart")) return chance(agent.checkout) ? go("#go-checkout", "go-checkout") : false;
+    if (p.startsWith("/checkout")) {
+      const fields = [
+        ["#email", "email", `agent${Math.floor(rnd() * 1e6)}@example.com`],
+        ["#first-name", "first-name", "Alex"],
+        ["#last-name", "last-name", "Doe"],
+        ["#address", "address", `${Math.floor(between(1, 200))} Orion Street`],
+        ["#city", "city", "Boston"],
+        ["#zip", "zip", String(Math.floor(between(10000, 99999)))],
+      ];
+      for (const [sel, key, text] of fields) await type(sel, key, text);
+      if (!chance(agent.placeOrder)) {
+        log.stoppedAt = "payment"; // hands over to its person before the card
+        return false;
+      }
+      await type("#card", "card", "4111111111111111");
+      const ok = await go("#place-order", "place-order");
+      if (ok && view.path.startsWith("/order-confirmed")) log.converted = true;
+      return ok;
+    }
+    if (p.startsWith("/order-confirmed")) log.converted = true;
+    return false;
+  }
+
+  try {
+    const fromNewsletter = !agent && chance(config.entry.homeFromNewsletter);
+    const toHome = agent ? !chance(agent.entryProduct) : chance(config.entry.home);
+    const startUrl = toHome
+      ? SITE + (fromNewsletter ? "?utm_source=newsletter&utm_medium=email" : "")
+      : SITE + "product/" + pick(agent ? PRODUCT_IDS : ["SKY-100", "SKY-130", "DOB-200", "BIN-1050", "EYE-KIT"]);
+    log.entry = pathOf(startUrl) + (fromNewsletter ? "?utm_source=newsletter" : "");
+    await page.goto(withParam(startUrl, "fp_visit", log.id), { waitUntil: "load" });
+    await enter();
+    if (agent) {
+      // Agents ignore the cookie banner and never try a coupon.
+      for (let steps = 0; steps < 12; steps++) if (!(await agentStep(view.path))) break;
+    } else {
     // The cookie banner: accept, reject, or leave it there.
     const c = rnd();
     if (c < config.cookies.accept) await click("#cookie-accept", "cookie-accept");
@@ -333,6 +433,7 @@ async function visit(browser, n) {
       } else moved = false;
       if (!moved) break;
     }
+    }
     await record();
     // Leaving lets the RUM tag send what it still holds.
     await page.goto("about:blank").catch(() => {});
@@ -341,13 +442,17 @@ async function visit(browser, n) {
     log.failed = String(err && err.message ? err.message : err).slice(0, 300);
   } finally {
     log.pageErrors = errors.length;
+    // The Dynatrace cookies, to join this visit to its Dynatrace session (with fp_visit in the entry URL).
+    log.rumCookies = (await ctx.cookies().catch(() => []))
+      .filter((c) => /^(dt|rx)/i.test(c.name))
+      .map(({ name, value }) => ({ name, value }));
     await ctx.close();
   }
   mkdirSync(dirname(LOG), { recursive: true });
   appendFileSync(LOG, JSON.stringify(log) + "\n");
   if (!QUIET) {
     const path = log.views.map((v) => v.path + (v.events.length ? `[${v.events.map((e) => e.key + (e.times > 1 ? "×" + e.times : "")).join(",")}]` : "")).join(" → ");
-    console.log(`#${n} ${log.mobile ? "mobile" : "desktop"} ${log.width}x${log.height}${log.converted ? " BUY" : ""}${log.failed ? " FAILED " + log.failed : ""}: ${path}`);
+    console.log(`#${n} ${log.actor} ${log.mobile ? "mobile" : "desktop"} ${log.width}x${log.height}${log.converted ? " BUY" : ""}${log.failed ? " FAILED " + log.failed : ""}: ${path}`);
   }
   return log;
 }

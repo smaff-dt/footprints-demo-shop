@@ -1,7 +1,7 @@
 {
   "_about": "Every probability the simulated visitors follow. The visitors log what they really did; sim/report.mjs turns the logs into the numbers Footprints should show.",
-  "visitsPerRun": 35,
-  "parallel": 5,
+  "visitsPerRun": 150,
+  "parallel": 6,
   "devices": {
     "desktopShare": 0.7,
     "desktop": [
@@ -115,5 +115,53 @@
   "confirmed": {
     "backToShop": 0.1
   },
-  "_parallel": "At most 5 browsers at once: more would slow the runner down, and Dynatrace would see slow responses the shop does not have."
+  "_parallel": "At most 6 browsers at once: more would slow the 4-core runner down, and Dynatrace would see slow responses the shop does not have. 150 visits take about 6 minutes.",
+  "actors": {
+    "_about": "Who the visitor is. The rest of the visits are people. Every visit's actor and profile are written to the log: the ground truth for a people/agent classifier.",
+    "agent-declared": 0.1,
+    "agent-undeclared": 0.15
+  },
+  "agents": {
+    "_about": "How the AI agents move. They never scroll with the wheel nor move the mouse; they click the exact centre of an element, fill fields in one go, ignore the cookie banner and never try a coupon.",
+    "declared": {
+      "_about": "An AI assistant browsing for a person and saying so in its user agent. It compares and adds to the cart, but often stops before paying, to hand over to its person.",
+      "userAgent": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "pause": {
+        "minMs": 150,
+        "maxMs": 500
+      },
+      "entryProduct": 0.7,
+      "productPages": {
+        "min": 1,
+        "max": 3
+      },
+      "addToCart": 0.6,
+      "checkout": 0.7,
+      "placeOrder": 0.3
+    },
+    "undeclared": {
+      "_about": "A browser agent that looks like Chrome: fixed desktop window, direct navigation by URL to a product page, quick, reads the page text instead of scrolling.",
+      "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
+      "viewport": {
+        "width": 1280,
+        "height": 800
+      },
+      "pause": {
+        "minMs": 100,
+        "maxMs": 300
+      },
+      "entryProduct": 1.0,
+      "productPages": {
+        "min": 1,
+        "max": 2
+      },
+      "addToCart": 0.5,
+      "checkout": 0.6,
+      "placeOrder": 0.6
+    }
+  }
 }

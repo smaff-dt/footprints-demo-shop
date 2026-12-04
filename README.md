@@ -13,8 +13,8 @@ should show. Nothing is for sale.
 | The shop: home, 10 product pages, cart, checkout, order confirmation | `site/` (source), `docs/` (built, served by GitHub Pages) |
 | The Dynatrace RUM JavaScript tag, first in every page's `<head>` | `site/rum-tag.html` |
 | Simulated visitors (Playwright) | `sim/visit.mjs`, probabilities in `sim/config.json` |
-| What Footprints should show | `sim/report.mjs` |
-| 35 visits every 20 minutes on GitHub Actions (about 2,500 a day); logs on the `logs` branch | `.github/workflows/visitors.yml` |
+| What Footprints should show, and who the visitors really were | `sim/report.mjs` |
+| 150 visits per run on GitHub Actions; logs on the `logs` branch | `.github/workflows/visitors.yml` |
 
 Like real shops, it has a sticky header, a cookie banner fixed at the bottom,
 product pictures shown late by a script, a layout for desktop, tablet and
@@ -39,6 +39,50 @@ phone, and visits arriving from a newsletter (`?utm_source=newsletter`).
   follow home → product → cart → checkout → order confirmed, each step with
   its own probability.
 
+### People and AI agents
+
+Each visit is played by an **actor**, logged as `actor` with a `profile`:
+
+| Actor | Share | Profile | How it behaves |
+| --- | ---: | --- | --- |
+| `person` | 75% | `person-desktop`, `person-mobile` | As above: scrolls with the wheel, moves the mouse, accepts or rejects the cookie banner, types the zip code key by key |
+| `agent-declared` | 10% | `declared` | Says who it is: user agent with `ChatGPT-User/1.0; +https://openai.com/bot`. Quick and direct |
+| `agent-undeclared` | 15% | `undeclared` | Normal Chrome user agent. Fixed 1280×800 window, no wheel and no mouse moves, clicks without moving to the element, waits 100–300 ms, opens product pages by URL, reads the page text, ignores the cookie banner and the coupon, fills the zip code in one go |
+
+Shares are `actors` in `sim/config.json`; the agents' own step probabilities
+are in `agents` in the same file, separate from the people's:
+
+| Step | Declared agent | Undeclared agent |
+| --- | ---: | ---: |
+| Lands on a product page (by URL) | 70% | 100% |
+| Product pages seen | 1–3 | 1–2 |
+| Product → add to cart | 60% | 50% |
+| Cart → checkout | 70% | 60% |
+| Checkout → places the order | 30% | 60% |
+
+Declared agents usually stop before paying (they hand the payment back to
+the person): those visits are logged with `stoppedAt: "payment"`. There is no
+LLM behind the agents for now: they follow these probabilities.
+
+### Matching a visit with Dynatrace
+
+- Every visit enters with `?fp_visit=<visit id>` in the URL (after the
+  newsletter parameters, when there are any); the same id is `id` in the log,
+  so a Dynatrace session can be matched with what the visitor really was.
+- At the end of a visit the Dynatrace cookies (`dt*`, `rx*`) are saved in the
+  log as `rumCookies`.
+- Visits run against `localhost` are tagged `local-test` in the log (`tag`).
+  They still reach Dynatrace through the RUM tag.
+
+### How many visits
+
+The workflow asks for a run every 20 minutes, but GitHub starts scheduled
+runs only when it has capacity: in practice **1 to 4 runs a day**, so about
+**150 to 600 visits a day** (150 per run), not the 7,000+ the schedule
+suggests. A run of 150 visits with 6 browsers takes about 6 minutes. For
+more visits, start the workflow by hand (Actions → Simulated visitors → Run
+workflow) with a larger number.
+
 ## Use
 
 ```bash
@@ -46,6 +90,7 @@ npm install
 npm run build                 # site/ → docs/
 npm run serve                 # http://localhost:8300/
 node sim/visit.mjs --site http://localhost:8300/ --visits 10 --log logs/local.jsonl
+node sim/visit.mjs --site http://localhost:8300/ --visits 1 --actor agent-declared --log logs/local.jsonl
 node sim/report.mjs logs      # → report.md
 ```
 

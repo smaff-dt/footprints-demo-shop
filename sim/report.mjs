@@ -148,6 +148,37 @@ function scrollReach(path) {
   return md + "\n";
 }
 
+/**
+ * Who the visitors really were (the ground truth for a people/agent classifier):
+ * visits and journey per actor. Logs written before actors existed count as people.
+ */
+function byActor() {
+  const steps = [
+    ["Home", (p) => p === "/"],
+    ["Product page", (p) => p.startsWith("/product/")],
+    ["Cart", (p) => p.startsWith("/cart")],
+    ["Checkout", (p) => p.startsWith("/checkout")],
+    ["Order confirmed", (p) => p.startsWith("/order-confirmed")],
+  ];
+  const actors = new Map();
+  for (const v of visits) {
+    const a = v.actor || "person";
+    const list = actors.get(a) || [];
+    list.push(v);
+    actors.set(a, list);
+  }
+  let md = `## Visitors by actor\n\nVisits that reached each step (any order). Orders = visits that reached the order confirmation.\n\n`;
+  md += `| Actor | Visits | Share | ${steps.map(([n]) => n).join(" | ")} | Orders | Stopped before paying |\n`;
+  md += `| --- | ---: | ---: | ${steps.map(() => "---:").join(" | ")} | ---: | ---: |\n`;
+  for (const [a, list] of [...actors.entries()].sort((x, y) => y[1].length - x[1].length)) {
+    const reach = steps.map(([, f]) => list.filter((v) => v.views.some((w) => f(w.path))).length);
+    const orders = list.filter((v) => v.converted).length;
+    const stopped = list.filter((v) => v.stoppedAt === "payment").length;
+    md += `| ${a} | ${list.length} | ${pct(list.length, total)} | ${reach.join(" | ")} | ${orders} (${pct(orders, list.length)}) | ${stopped} |\n`;
+  }
+  return md + "\n";
+}
+
 const total = visits.length;
 const converted = visits.filter((v) => v.converted).length;
 const mobile = visits.filter((v) => v.mobile).length;
@@ -160,5 +191,6 @@ md += scrollReach("/");
 md += table("Product pages (path starts with /product/)", (p) => p.startsWith("/product/"));
 md += table("Cart (/cart)", (p) => p.startsWith("/cart"));
 md += table("Checkout (/checkout)", (p) => p.startsWith("/checkout"));
+md += byActor();
 writeFileSync(outFile, md);
 console.log(`${total} visits → ${outFile}`);
