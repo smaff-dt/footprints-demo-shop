@@ -72,7 +72,16 @@ LLM behind the agents for now: they follow these probabilities.
 - At the end of a visit the Dynatrace cookies (`dt*`, `rx*`) are saved in the
   log as `rumCookies`.
 - Visits run against `localhost` are tagged `local-test` in the log (`tag`).
-  They still reach Dynatrace through the RUM tag.
+  They still reach Dynatrace through the RUM tag. They also log `uaCheck`:
+  the user agent and client hints the page saw, and how many requests said
+  "Headless" (it must be 0).
+- The browser runs in Chrome's new headless mode (Playwright channel
+  `chromium`), and visits with a Chrome user agent get matching client hints
+  (`Sec-CH-UA`, `navigator.userAgentData`: Google Chrome, same version and
+  platform). The default headless shell announced `HeadlessChrome` in its
+  client hints, so Dynatrace counted simulated people as robots. Visits with a
+  Safari or ChatGPT-User user agent keep Chromium's own client hints (real
+  Safari has none).
 
 ### How many visits
 

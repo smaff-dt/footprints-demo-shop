@@ -51,6 +51,39 @@ const UA = {
   android: ["Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36"],
 };
 
+/**
+ * Client hints (navigator.userAgentData, Sec-CH-UA) that match a Chrome user agent:
+ * without them Chromium keeps announcing its own brand and version, whatever the
+ * user agent says. Other user agents (Safari, ChatGPT-User) keep Chromium's hints.
+ */
+function clientHints(ua) {
+  const chrome = /Chrome\/(\d+)/.exec(ua);
+  if (!chrome) return null;
+  const major = chrome[1];
+  const platform = /Android/.test(ua) ? "Android" : /Mac OS X/.test(ua) ? "macOS" : /Windows/.test(ua) ? "Windows" : "Linux";
+  const mobile = /Mobile/.test(ua);
+  return {
+    brands: [
+      { brand: "Google Chrome", version: major },
+      { brand: "Chromium", version: major },
+      { brand: "Not_A Brand", version: "24" },
+    ],
+    fullVersionList: [
+      { brand: "Google Chrome", version: `${major}.0.0.0` },
+      { brand: "Chromium", version: `${major}.0.0.0` },
+      { brand: "Not_A Brand", version: "24.0.0.0" },
+    ],
+    fullVersion: `${major}.0.0.0`,
+    platform,
+    platformVersion: platform === "Android" ? "14.0.0" : platform === "macOS" ? "15.5.0" : "19.0.0",
+    architecture: mobile ? "" : platform === "macOS" ? "arm" : "x86",
+    bitness: mobile ? "" : "64",
+    model: /Pixel 8/.test(ua) ? "Pixel 8" : "",
+    mobile,
+    wow64: false,
+  };
+}
+
 const rnd = Math.random;
 const chance = (p) => rnd() < p;
 const between = (a, b) => a + rnd() * (b - a);
@@ -108,6 +141,11 @@ async function visit(browser, n) {
   });
   await ctx.addInitScript(TRACK_SCRIPT);
   const page = await ctx.newPage();
+  const hints = clientHints(ua);
+  if (hints) {
+    const cdp = await ctx.newCDPSession(page);
+    await cdp.send("Emulation.setUserAgentOverride", { userAgent: ua, acceptLanguage: "en-US", userAgentMetadata: hints });
+  }
   const log = {
     id: randomUUID(),
     at: new Date().toISOString(),
@@ -124,6 +162,14 @@ async function visit(browser, n) {
   let view = null;
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
+  // Local runs check that nothing the shop or Dynatrace sees says "Headless".
+  let headlessRequests = 0;
+  let rumHints = null;
+  if (LOCAL) page.on("request", (r) => {
+    const h = r.headers();
+    if (/headless/i.test(`${h["user-agent"]} ${h["sec-ch-ua"]}`)) headlessRequests++;
+    if (/dynatrace/.test(r.url()) && h["sec-ch-ua"]) rumHints = h["sec-ch-ua"];
+  });
 
   const pathOf = (url) => {
     const p = url.startsWith(SITE) ? "/" + url.slice(SITE.length) : new URL(url).pathname;
@@ -435,6 +481,11 @@ async function visit(browser, n) {
     }
     }
     await record();
+    if (LOCAL) {
+      log.uaCheck = await page
+        .evaluate(() => ({ userAgent: navigator.userAgent, brands: navigator.userAgentData ? navigator.userAgentData.brands.map((b) => b.brand).join("|") : null }))
+        .catch(() => null);
+    }
     // Leaving lets the RUM tag send what it still holds.
     await page.goto("about:blank").catch(() => {});
     await sleep(1500);
@@ -442,6 +493,7 @@ async function visit(browser, n) {
     log.failed = String(err && err.message ? err.message : err).slice(0, 300);
   } finally {
     log.pageErrors = errors.length;
+    if (log.uaCheck) Object.assign(log.uaCheck, { headlessRequests, rumHints });
     // The Dynatrace cookies, to join this visit to its Dynatrace session (with fp_visit in the entry URL).
     log.rumCookies = (await ctx.cookies().catch(() => []))
       .filter((c) => /^(dt|rx)/i.test(c.name))
@@ -457,7 +509,10 @@ async function visit(browser, n) {
   return log;
 }
 
-const browser = await chromium.launch({ args: ["--disable-blink-features=AutomationControlled"] });
+// The "chromium" channel is Chrome's new headless mode: unlike the default headless
+// shell, it does not announce "HeadlessChrome" in its client hints, which the RUM tag
+// reads (Dynatrace would then count simulated people as robots).
+const browser = await chromium.launch({ channel: "chromium", args: ["--disable-blink-features=AutomationControlled"] });
 let next = 0;
 const workers = Array.from({ length: Math.min(PARALLEL, VISITS) }, async () => {
   while (next < VISITS) {
