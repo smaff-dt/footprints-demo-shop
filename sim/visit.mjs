@@ -372,6 +372,13 @@ async function visit(n) {
       await type("#coupon-code", "coupon-code", pick(["WINTER10", "SKY20", "FREESHIP"]));
       await click("#apply-coupon", "apply-coupon");
       await sleep(1500);
+      // The coupon service is missing, so applying always fails with a 404:
+      // some visitors give up there.
+      log.couponError = true;
+      if (chance(C.couponErrorLeave)) {
+        log.leftAfterCouponError = true;
+        return false;
+      }
     }
     if (chance(C.checkout)) return go("#go-checkout", "go-checkout");
     if (chance(C.continue)) return go("#continue-shopping", "continue-shopping");

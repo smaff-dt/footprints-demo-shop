@@ -106,6 +106,8 @@
   },
   "cart": {
     "coupon": 0.3,
+    "couponErrorLeave": 0.4,
+    "_couponErrorLeave": "Share of the visits whose coupon fails (404) that leave the site right after the error, instead of going on to the checkout or the rest of the cart.",
     "checkout": 0.55,
     "continue": 0.15
   },

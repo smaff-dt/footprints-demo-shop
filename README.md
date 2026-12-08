@@ -26,7 +26,7 @@ phone, and visits arriving from a newsletter (`?utm_source=newsletter`).
 | --- | --- | --- |
 | Product pages, Aperture buttons (Large, Pro) | The page takes 450 ms to react | Slow response |
 | Checkout, Zip code | 300 ms for every key typed | Slow response |
-| Cart, Apply coupon | The coupon service is missing: the request fails (404) and the page throws an error | Errors after click |
+| Cart, Apply coupon | The coupon service is missing: the request fails (404) and the page throws an error. 40% of the visitors it happens to leave right after (`cart.couponErrorLeave`; the log has `couponError` and `leftAfterCouponError`) | Errors after click, lower conversion |
 | Product pages, "Which size is right for me?" | Looks like a link, does nothing; half the visitors who click it click 4 times | Rage clicks |
 
 ### Visitors

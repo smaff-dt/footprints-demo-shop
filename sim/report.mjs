@@ -179,6 +179,20 @@ function byActor() {
   return md + "\n";
 }
 
+function couponEffect() {
+  // Cart visits that tried the coupon (it always fails) against those that did not.
+  const inCart = visits.filter((v) => v.views.some((w) => w.path.startsWith("/cart")));
+  const row = (label, list) => {
+    const checkout = list.filter((v) => v.views.some((w) => w.path.startsWith("/checkout"))).length;
+    const orders = list.filter((v) => v.converted).length;
+    return `| ${label} | ${list.length} | ${checkout} (${pct(checkout, list.length)}) | ${orders} (${pct(orders, list.length)}) |\n`;
+  };
+  const hit = inCart.filter((v) => v.couponError);
+  let md = `## Coupon error and conversion\n\nCart visits. The coupon always fails (404); ${hit.filter((v) => v.leftAfterCouponError).length} of the ${hit.length} visits that hit it left right after.\n\n`;
+  md += `| Cart visits | Visits | Reached checkout | Orders |\n| --- | ---: | ---: | ---: |\n`;
+  return md + row("Coupon error", hit) + row("No coupon error", inCart.filter((v) => !v.couponError)) + "\n";
+}
+
 const total = visits.length;
 const converted = visits.filter((v) => v.converted).length;
 const mobile = visits.filter((v) => v.mobile).length;
@@ -192,5 +206,6 @@ md += table("Product pages (path starts with /product/)", (p) => p.startsWith("/
 md += table("Cart (/cart)", (p) => p.startsWith("/cart"));
 md += table("Checkout (/checkout)", (p) => p.startsWith("/checkout"));
 md += byActor();
+md += couponEffect();
 writeFileSync(outFile, md);
 console.log(`${total} visits → ${outFile}`);
