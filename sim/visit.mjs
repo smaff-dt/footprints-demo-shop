@@ -125,12 +125,13 @@ function boxesInPage() {
   return out;
 }
 
-async function visit(browser, n) {
+async function visit(n) {
   const actor = FORCED_ACTOR || pickActor();
   const agent = AGENT_PROFILE[actor] ? config.agents[AGENT_PROFILE[actor]] : null;
   const mobile = agent ? false : chance(1 - config.devices.desktopShare);
   const size = agent ? agent.viewport : weighted(mobile ? config.devices.mobile : config.devices.desktop);
   const ua = agent ? agent.userAgent : pick(UA[mobile ? size.ua : "desktop"]);
+  const browser = await browserFor(ua);
   const ctx = await browser.newContext({
     viewport: { width: size.width, height: size.height },
     isMobile: mobile,
@@ -512,16 +513,25 @@ async function visit(browser, n) {
 // The "chromium" channel is Chrome's new headless mode: unlike the default headless
 // shell, it does not announce "HeadlessChrome" in its client hints, which the RUM tag
 // reads (Dynatrace would then count simulated people as robots).
-const browser = await chromium.launch({ channel: "chromium", args: ["--disable-blink-features=AutomationControlled"] });
+// One browser per user agent, started with that user agent: when a visitor leaves a
+// page, the RUM tag's last beacon (page and view summaries) is sent by the browser
+// itself, with the browser's own user agent, not the one set on the page.
+const browsers = new Map();
+function browserFor(ua) {
+  if (!browsers.has(ua)) {
+    browsers.set(ua, chromium.launch({ channel: "chromium", args: ["--disable-blink-features=AutomationControlled", `--user-agent=${ua}`] }));
+  }
+  return browsers.get(ua);
+}
 let next = 0;
 const workers = Array.from({ length: Math.min(PARALLEL, VISITS) }, async () => {
   while (next < VISITS) {
     const n = ++next;
     // Spread the visits out a little.
     await sleep(between(0, 3000));
-    await visit(browser, n);
+    await visit(n);
   }
 });
 await Promise.all(workers);
-await browser.close();
+await Promise.all([...browsers.values()].map(async (b) => (await b).close()));
 console.log(`${VISITS} visits to ${SITE} logged in ${LOG}`);
