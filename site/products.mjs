@@ -1,9 +1,11 @@
 // The catalogue. IDs are stable: they are part of the page addresses (/product/<ID>).
+// stock: "out_of_stock" shows the product as unavailable (no Add to cart), tells
+// Dynatrace RUM (event property product.availability) and says so in schema.org.
 export const PRODUCTS = [
   { id: "SKY-100", name: "Skyward 100 Refractor", category: "Telescopes", price: 349, color: "#2f5d8a", tube: 0.8 },
   { id: "SKY-130", name: "Skyward 130 Reflector", category: "Telescopes", price: 529, color: "#1f3b57", tube: 1.0 },
   { id: "TRV-70", name: "Traveller 70 Compact", category: "Telescopes", price: 179, color: "#5a8f6b", tube: 0.6 },
-  { id: "DOB-200", name: "Deep Sky 200 Dobsonian", category: "Telescopes", price: 899, color: "#3d2f57", tube: 1.25 },
+  { id: "DOB-200", name: "Deep Sky 200 Dobsonian", category: "Telescopes", price: 899, color: "#3d2f57", tube: 1.25, stock: "out_of_stock" },
   { id: "BIN-1050", name: "Field 10x50 Binoculars", category: "Binoculars", price: 139, color: "#6b4f2f", tube: 0.5 },
   { id: "BIN-842", name: "Pocket 8x42 Binoculars", category: "Binoculars", price: 229, color: "#4f6b2f", tube: 0.45 },
   { id: "EYE-KIT", name: "Eyepiece Starter Kit", category: "Accessories", price: 89, color: "#8a5a2f", tube: 0.3 },

@@ -39,6 +39,28 @@ phone, and visits arriving from a newsletter (`?utm_source=newsletter`).
   follow home → product → cart → checkout → order confirmed, each step with
   its own probability.
 
+### Out of stock
+
+A product with `stock: "out_of_stock"` in `site/products.mjs` (now the Deep Sky
+200 Dobsonian, `DOB-200`, the one "Shop the sale" opens) shows "Out of stock"
+and a disabled Add to cart button. The page says so in three ways:
+
+- to people, on the page;
+- to search engines and AI agents, in a schema.org `Product` (JSON-LD) with
+  `offers.availability` `https://schema.org/OutOfStock` (every product page
+  has one, `InStock` for the others);
+- to Dynatrace, with the new RUM JavaScript API: every product page sends
+  `dynatrace.sendEvent` with `event_properties.product.id` and
+  `event_properties.product.availability` (`in_stock` or `out_of_stock`). In
+  `user.events` they are custom events with these fields. Dynatrace keeps
+  them only if the two keys are in the frontend's allowed API-reported
+  properties (Experience Vitals › frontend › Settings › Capture properties),
+  unless config-less properties are on.
+
+In the simulator, 60% of the people and 70% of the agents who land on it
+leave (`outOfStock` in `sim/config.json`); the others look at another product.
+The log marks those visits with `outOfStockSeen: true`.
+
 ### People and AI agents
 
 Each visit is played by an **actor**, logged as `actor` with a `profile`:

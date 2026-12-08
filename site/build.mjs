@@ -137,13 +137,24 @@ writeFileSync(
 // Products
 for (const p of PRODUCTS) {
   const related = PRODUCTS.filter((q) => q.id !== p.id && q.category === p.category).concat(PRODUCTS.filter((q) => q.category !== p.category)).slice(0, 5);
+  const inStock = p.stock !== "out_of_stock";
+  // schema.org Product, so search engines and AI agents read the availability too.
+  const ld = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: p.name,
+    sku: p.id,
+    category: p.category,
+    offers: { "@type": "Offer", price: p.price, priceCurrency: "USD", availability: `https://schema.org/${inStock ? "InStock" : "OutOfStock"}` },
+  };
   writeFileSync(
     join(out, "product", `${p.id}.html`),
     page({
       title: p.name,
       base: "../",
-      body: `<div class="wrap">
-  <div class="product">
+      body: `<script type="application/ld+json">${JSON.stringify(ld)}</script>
+<div class="wrap">
+  <div class="product" data-product-id="${p.id}" data-availability="${inStock ? "in_stock" : "out_of_stock"}">
     <div class="pic" data-picture="../img/${p.id}.svg" role="img" aria-label="${esc(p.name)}"></div>
     <div>
       <h1>${esc(p.name)}</h1>
@@ -154,8 +165,8 @@ for (const p of PRODUCTS) {
       <div class="field"><label for="qty">Quantity</label><input id="qty" type="number" min="1" value="1" style="max-width:100px"></div>
       <a class="size-guide" id="size-guide" href="#">Which size is right for me?</a>
       <div class="buy-row">
-        <button class="btn btn-dark" id="add-to-cart" data-id="${p.id}" data-name="${esc(p.name)}" data-price="${p.price}">Add to cart</button>
-        <span style="font-size:14px;color:#0f5c3a">In stock, ships tomorrow</span>
+        <button class="btn btn-dark" id="add-to-cart" data-id="${p.id}" data-name="${esc(p.name)}" data-price="${p.price}"${inStock ? "" : " disabled"}>${inStock ? "Add to cart" : "Out of stock"}</button>
+        ${inStock ? '<span style="font-size:14px;color:#0f5c3a">In stock, ships tomorrow</span>' : '<span id="stock-note" style="font-size:14px;color:#a3261d">Out of stock: back in January</span>'}
       </div>
       <table class="specs"><tr><td>Category</td><td>${p.category}</td></tr><tr><td>Product code</td><td>${p.id}</td></tr><tr><td>Warranty</td><td>2 years</td></tr></table>
     </div>

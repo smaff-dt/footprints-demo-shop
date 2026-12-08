@@ -118,6 +118,11 @@
     "backToShop": 0.1
   },
   "_parallel": "At most 6 browsers at once: more would slow the 4-core runner down, and Dynatrace would see slow responses the shop does not have. 150 visits take about 6 minutes.",
+  "outOfStock": {
+    "_about": "A product with stock \"out_of_stock\" in site/products.mjs cannot be added to the cart. Share of the visitors who leave the site when they see it; the others look at another product. The log marks the visit with outOfStockSeen.",
+    "leavePerson": 0.6,
+    "leaveAgent": 0.7
+  },
   "actors": {
     "_about": "Who the visitor is. The rest of the visits are people. Every visit's actor and profile are written to the log: the ground truth for a people/agent classifier.",
     "agent-declared": 0.1,

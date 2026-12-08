@@ -95,6 +95,21 @@
   function productPage() {
     var add = document.getElementById("add-to-cart");
     if (!add) return;
+    // Tells Dynatrace RUM whether the product could be bought (event properties,
+    // new RUM JavaScript API). The tag may still be starting: try for a few seconds.
+    var product = document.querySelector(".product");
+    if (product) {
+      var tries = 0;
+      (function report() {
+        var dt = window.dynatrace;
+        if (dt && typeof dt.sendEvent === "function") {
+          dt.sendEvent({
+            "event_properties.product.id": product.getAttribute("data-product-id"),
+            "event_properties.product.availability": product.getAttribute("data-availability"),
+          });
+        } else if (tries++ < 20) setTimeout(report, 250);
+      })();
+    }
     // FRICTION (slow response): choosing an aperture recalculates everything, 450 ms.
     document.querySelectorAll(".variant").forEach(function (b) {
       b.addEventListener("click", function () {
@@ -108,6 +123,7 @@
       e.preventDefault();
     });
     add.addEventListener("click", function () {
+      if (add.disabled) return;
       var lines = readCart();
       var id = add.getAttribute("data-id");
       var line = lines.find(function (l) { return l.id === id; });

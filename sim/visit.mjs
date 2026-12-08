@@ -366,6 +366,13 @@ async function visit(n) {
       await pause();
     }
     if (chance(P.reviews)) await scrollTo(await topOf(".reviews", 200));
+    if (await outOfStock()) {
+      // Cannot buy it: leave, or look at something similar.
+      if (chance(config.outOfStock.leavePerson)) return false;
+      const k = Math.floor(rnd() * 5);
+      const href = await page.locator(".grid .card").nth(k).getAttribute("href");
+      return go(`.grid .card >> nth=${k}`, "card:" + href.split("/").pop());
+    }
     if (chance(P.addToCart)) return go("#add-to-cart", "add-to-cart");
     if (productPages < P.maxProductPages && chance(P.related)) {
       const k = Math.floor(rnd() * 5);
@@ -424,6 +431,12 @@ async function visit(n) {
   // ---- AI agents: direct and quick; they read the page text instead of scrolling.
   const PRODUCT_IDS = ["SKY-100", "SKY-130", "TRV-70", "DOB-200", "BIN-1050", "BIN-842", "EYE-KIT", "FLT-SUN", "MNT-EQ3", "BK-ATLAS"];
   const agentProductPages = agent ? Math.round(between(agent.productPages.min, agent.productPages.max)) : 0;
+  /** The product on this page cannot be bought (marked in the log). */
+  async function outOfStock() {
+    const oos = await page.locator("#add-to-cart").first().isDisabled().catch(() => false);
+    if (oos) log.outOfStockSeen = true;
+    return oos;
+  }
   const press = () => between(config.people.pressMs.min, config.people.pressMs.max);
   async function readText() {
     const text = await page.locator("main").first().innerText({ timeout: 3000 }).catch(() => "");
@@ -451,6 +464,7 @@ async function visit(n) {
     if (p === "/" || p === "/index.html") return openProductByUrl();
     if (p.startsWith("/product/")) {
       productPages++;
+      if (await outOfStock()) return chance(config.outOfStock.leaveAgent) ? false : openProductByUrl();
       if (chance(agent.addToCart)) return go("#add-to-cart", "add-to-cart");
       return productPages < agentProductPages ? openProductByUrl() : false;
     }

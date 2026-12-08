@@ -25,6 +25,7 @@ img { max-width: 100%; display: block; }
 .btn { display: inline-block; border: 0; border-radius: 8px; padding: 14px 24px; font-size: 16px; font-weight: 700; cursor: pointer; text-decoration: none; }
 .btn-primary { background: #f2b544; color: #0f1e2e; }
 .btn-dark { background: #0f1e2e; color: #fff; }
+.btn:disabled { background: #c9c9c9; color: #555; cursor: not-allowed; }
 .btn-ghost { background: transparent; color: inherit; border: 2px solid currentColor; }
 
 /* Sections */
