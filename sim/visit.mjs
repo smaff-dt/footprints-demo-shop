@@ -128,9 +128,12 @@ function boxesInPage() {
 async function visit(n) {
   const actor = FORCED_ACTOR || pickActor();
   const agent = AGENT_PROFILE[actor] ? config.agents[AGENT_PROFILE[actor]] : null;
-  const mobile = agent ? false : chance(1 - config.devices.desktopShare);
-  const size = agent ? agent.viewport : weighted(mobile ? config.devices.mobile : config.devices.desktop);
-  const ua = agent ? agent.userAgent : pick(UA[mobile ? size.ua : "desktop"]);
+  // Agents: a window from their own set, with a user agent that matches it.
+  const agentSize = agent ? weighted(agent.viewports) : null;
+  const mobile = agent ? !!agentSize.mobile : chance(1 - config.devices.desktopShare);
+  const size = agent ? agentSize : weighted(mobile ? config.devices.mobile : config.devices.desktop);
+  const ua = agent ? (mobile ? agent.userAgentMobile : agent.userAgent) : pick(UA[mobile ? size.ua : "desktop"]);
+  const scriptScroll = !!(agent && agent.scriptScroll && chance(agent.scriptScroll.share));
   const browser = await browserFor(ua);
   const ctx = await browser.newContext({
     viewport: { width: size.width, height: size.height },
@@ -156,6 +159,7 @@ async function visit(n) {
     mobile,
     width: size.width,
     height: size.height,
+    ...(scriptScroll ? { scriptScroll: true } : {}),
     views: [],
     converted: false,
   };
@@ -220,12 +224,14 @@ async function visit(n) {
     const el = page.locator(selector).first();
     if (!(await el.isVisible().catch(() => false))) return false;
     if (agent) {
-      // An agent jumps to the element (no wheel) and clicks its exact centre, with no mouse path.
+      // An agent jumps to the element (no wheel) and clicks near its centre, with no mouse path.
       await el.scrollIntoViewIfNeeded().catch(() => {});
       const b = await el.boundingBox();
       if (!b) return false;
-      const ax = b.x + b.width / 2;
-      const ay = b.y + b.height / 2;
+      const jx = Math.min(agent.clickJitterPx || 0, b.width / 2 - 1);
+      const jy = Math.min(agent.clickJitterPx || 0, b.height / 2 - 1);
+      const ax = b.x + b.width / 2 + between(-jx, jx);
+      const ay = b.y + b.height / 2 + between(-jy, jy);
       await page.mouse.click(ax, ay);
       const asy = await page.evaluate("scrollY").catch(() => 0);
       view.events.push({ kind, key, times: 1, x: Math.round(ax), y: Math.round(ay + asy), t: Date.now() - view.at });
@@ -253,7 +259,8 @@ async function visit(n) {
     }
     await page.mouse.move(x, y, { steps: 5 });
     for (let i = 0; i < times; i++) {
-      await page.mouse.click(x + between(-2, 2), y + between(-2, 2));
+      // A person holds the button down for a moment.
+      await page.mouse.click(x + between(-2, 2), y + between(-2, 2), { delay: press() });
       if (i < times - 1) await sleep(between(gapMs[0], gapMs[1]));
     }
     const sy = await page.evaluate("scrollY").catch(() => 0);
@@ -264,7 +271,11 @@ async function visit(n) {
     if (!(await click(selector, key, { kind: "type" }))) return false;
     // People type key by key; an agent fills the whole field in one go.
     if (agent) await page.locator(selector).first().fill(text);
-    else await page.keyboard.type(text, { delay: between(60, 140) });
+    else
+      for (const ch of text) {
+        await page.keyboard.press(ch, { delay: press() }); // key down … key up
+        await sleep(between(30, 100));
+      }
     return true;
   }
   /** Clicks something that loads another page. */
@@ -413,9 +424,20 @@ async function visit(n) {
   // ---- AI agents: direct and quick; they read the page text instead of scrolling.
   const PRODUCT_IDS = ["SKY-100", "SKY-130", "TRV-70", "DOB-200", "BIN-1050", "BIN-842", "EYE-KIT", "FLT-SUN", "MNT-EQ3", "BK-ATLAS"];
   const agentProductPages = agent ? Math.round(between(agent.productPages.min, agent.productPages.max)) : 0;
+  const press = () => between(config.people.pressMs.min, config.people.pressMs.max);
   async function readText() {
     const text = await page.locator("main").first().innerText({ timeout: 3000 }).catch(() => "");
     view.read = (view.read || 0) + text.length;
+    if (scriptScroll) {
+      // Scrolls by script while reading: no wheel, no mouse.
+      const S = agent.scriptScroll;
+      const n = Math.round(between(S.steps.min, S.steps.max));
+      for (let i = 0; i < n; i++) {
+        await page.evaluate((dy) => window.scrollBy(0, dy), Math.round(between(S.stepPx.min, S.stepPx.max))).catch(() => {});
+        await sleep(between(S.pauseMs.min, S.pauseMs.max));
+      }
+      view.scriptScrolls = (view.scriptScrolls || 0) + n;
+    }
   }
   async function openProductByUrl() {
     await record();

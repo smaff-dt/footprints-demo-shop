@@ -45,9 +45,9 @@ Each visit is played by an **actor**, logged as `actor` with a `profile`:
 
 | Actor | Share | Profile | How it behaves |
 | --- | ---: | --- | --- |
-| `person` | 75% | `person-desktop`, `person-mobile` | As above: scrolls with the wheel, moves the mouse, accepts or rejects the cookie banner, types the zip code key by key |
-| `agent-declared` | 10% | `declared` | Says who it is: user agent with `ChatGPT-User/1.0; +https://openai.com/bot`. Quick and direct |
-| `agent-undeclared` | 15% | `undeclared` | Normal Chrome user agent. Fixed 1280×800 window, no wheel and no mouse moves, clicks without moving to the element, waits 100–300 ms, opens product pages by URL, reads the page text, ignores the cookie banner and the coupon, fills the zip code in one go |
+| `person` | 75% | `person-desktop`, `person-mobile` | As above: scrolls with the wheel, moves the mouse, accepts or rejects the cookie banner, types the zip code key by key. Holds each click and key down for 40–140 ms (`people.pressMs`) |
+| `agent-declared` | 10% | `declared` | Says who it is: user agent with `ChatGPT-User/1.0; +https://openai.com/bot`. Quick and direct. Desktop windows from 1280×800 to 1920×1080 |
+| `agent-undeclared` | 15% | `undeclared` | Normal Chrome user agent. Varied windows, 15% of them mobile with an Android Chrome user agent; no wheel and no mouse moves, clicks without moving to the element, waits 100–300 ms, opens product pages by URL, reads the page text, ignores the cookie banner and the coupon, fills the zip code in one go. 30% of them scroll by script while reading (logged as `scriptScroll`) |
 
 Shares are `actors` in `sim/config.json`; the agents' own step probabilities
 are in `agents` in the same file, separate from the people's:
@@ -59,6 +59,14 @@ are in `agents` in the same file, separate from the people's:
 | Product → add to cart | 60% | 50% |
 | Cart → checkout | 70% | 60% |
 | Checkout → places the order | 30% | 60% |
+
+How hard the agents are to tell from people, all in `agents` in `sim/config.json`:
+
+| Setting | What it does |
+| --- | --- |
+| `viewports` | Windows the agent picks from, by weight. A window with `mobile: true` uses `userAgentMobile`, touch and DPR 3, so the user agent always matches the window |
+| `clickJitterPx` | Clicks land up to this many pixels from the element's centre (3), not on the exact centre |
+| `scriptScroll` (undeclared) | `share` of the agents that scroll by script (`window.scrollBy`), in `steps` of `stepPx` with `pauseMs` between them; logged as `scriptScroll: true` on the visit and `scriptScrolls` on each view |
 
 Declared agents usually stop before paying (they hand the payment back to
 the person): those visits are logged with `stoppedAt: "payment"`. There is no

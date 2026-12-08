@@ -124,14 +124,39 @@
     "agent-undeclared": 0.15
   },
   "agents": {
-    "_about": "How the AI agents move. They never scroll with the wheel nor move the mouse; they click the exact centre of an element, fill fields in one go, ignore the cookie banner and never try a coupon.",
+    "_about": "How the AI agents move. They never move the mouse along a path nor use the wheel; they click near the centre of an element (a few pixels of jitter), fill fields in one go, ignore the cookie banner and never try a coupon. Windows vary and match the user agent; some undeclared agents scroll the page by script.",
     "declared": {
       "_about": "An AI assistant browsing for a person and saying so in its user agent. It compares and adds to the cart, but often stops before paying, to hand over to its person.",
       "userAgent": "Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko); compatible; ChatGPT-User/1.0; +https://openai.com/bot",
-      "viewport": {
-        "width": 1280,
-        "height": 800
-      },
+      "_viewports": "Desktop windows only: the user agent names no mobile device.",
+      "viewports": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "weight": 0.3
+        },
+        {
+          "width": 1536,
+          "height": 864,
+          "weight": 0.2
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "weight": 0.15
+        },
+        {
+          "width": 1366,
+          "height": 768,
+          "weight": 0.15
+        },
+        {
+          "width": 1280,
+          "height": 800,
+          "weight": 0.2
+        }
+      ],
+      "clickJitterPx": 3,
       "pause": {
         "minMs": 150,
         "maxMs": 500
@@ -146,11 +171,65 @@
       "placeOrder": 0.3
     },
     "undeclared": {
-      "_about": "A browser agent that looks like Chrome: fixed desktop window, direct navigation by URL to a product page, quick, reads the page text instead of scrolling.",
+      "_about": "A browser agent that looks like Chrome: varied windows (some mobile), direct navigation by URL to a product page, quick, reads the page text; some scroll it by script.",
       "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36",
-      "viewport": {
-        "width": 1280,
-        "height": 800
+      "userAgentMobile": "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Mobile Safari/537.36",
+      "_viewports": "Windows picked by weight; a mobile one (mobile: true) uses userAgentMobile, a touch screen and DPR 3, like the people on phones.",
+      "viewports": [
+        {
+          "width": 1920,
+          "height": 1080,
+          "weight": 0.3
+        },
+        {
+          "width": 1536,
+          "height": 864,
+          "weight": 0.2
+        },
+        {
+          "width": 1440,
+          "height": 900,
+          "weight": 0.15
+        },
+        {
+          "width": 1366,
+          "height": 768,
+          "weight": 0.15
+        },
+        {
+          "width": 1280,
+          "height": 800,
+          "weight": 0.2
+        },
+        {
+          "width": 412,
+          "height": 915,
+          "weight": 0.1,
+          "mobile": true
+        },
+        {
+          "width": 360,
+          "height": 800,
+          "weight": 0.05,
+          "mobile": true
+        }
+      ],
+      "clickJitterPx": 3,
+      "scriptScroll": {
+        "_about": "Share of these agents that scroll the page by script (window.scrollBy in steps, no wheel) while reading it.",
+        "share": 0.3,
+        "steps": {
+          "min": 2,
+          "max": 5
+        },
+        "stepPx": {
+          "min": 300,
+          "max": 700
+        },
+        "pauseMs": {
+          "min": 150,
+          "max": 600
+        }
       },
       "pause": {
         "minMs": 100,
@@ -164,6 +243,13 @@
       "addToCart": 0.5,
       "checkout": 0.6,
       "placeOrder": 0.6
+    }
+  },
+  "people": {
+    "_about": "How long a person holds the mouse button or a key down. Real presses last tens of milliseconds; before, the simulator pressed and released at once.",
+    "pressMs": {
+      "min": 40,
+      "max": 140
     }
   }
 }
