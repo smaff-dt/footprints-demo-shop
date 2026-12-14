@@ -288,5 +288,38 @@
       "what is your return policy",
       "is the SKY-130 better than a 6 inch dobsonian for astrophotography"
     ]
+  },
+  "aiReferral": {
+    "_about": "Share of people who arrive from a link in an AI answer. The referrer is the assistant's site (document.referrer, page.source.url in Dynatrace RUM); ChatGPT also adds utm_source=chatgpt.com. Most land on the product page the answer recommended. Shares of the sources are indicative. The log has aiReferral (the source id).",
+    "share": 0.12,
+    "landOnProduct": 0.8,
+    "sources": [
+      {
+        "id": "chatgpt",
+        "referrer": "https://chatgpt.com/",
+        "utm": "chatgpt.com",
+        "weight": 0.55
+      },
+      {
+        "id": "perplexity",
+        "referrer": "https://www.perplexity.ai/",
+        "weight": 0.18
+      },
+      {
+        "id": "gemini",
+        "referrer": "https://gemini.google.com/",
+        "weight": 0.1
+      },
+      {
+        "id": "copilot",
+        "referrer": "https://copilot.microsoft.com/",
+        "weight": 0.09
+      },
+      {
+        "id": "claude",
+        "referrer": "https://claude.ai/",
+        "weight": 0.08
+      }
+    ]
   }
 }

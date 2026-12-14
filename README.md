@@ -103,6 +103,16 @@ leave. The log has `assistant: { page, question, typed, understood,
 recommended, claimedAdd, inCart }` and `emptyCart`; `report.md` has a "Shop
 assistant" section.
 
+### Visits from AI answers
+
+12% of the people arrive from a link in an AI answer (`aiReferral` in
+`sim/config.json`): ChatGPT 55% (referrer `https://chatgpt.com/` and
+`?utm_source=chatgpt.com`, as ChatGPT adds it), Perplexity 18%, Gemini 10%,
+Copilot 9%, Claude 8% (referrer only). 80% of them land on a product page.
+In Dynatrace the referrer is `page.source.url.*` of the first view. The log has
+`aiReferral` (`chatgpt`, `perplexity`…); `report.md` has a "Visits from AI
+answers" section. The shares are indicative, not market data.
+
 ### People and AI agents
 
 Each visit is played by an **actor**, logged as `actor` with a `profile`:

@@ -233,6 +233,28 @@ function assistantFunnel() {
   return md + `\n${empty} visits reached an empty cart after the assistant's add and left.\n\n`;
 }
 
+/** Visits from AI answers (the AI assistant as referrer), by source: funnel and orders, next to the other people. */
+function aiReferrals() {
+  const people = visits.filter((v) => (v.actor || "person") === "person");
+  const ref = people.filter((v) => v.aiReferral);
+  if (!ref.length) return "";
+  const groups = new Map();
+  for (const v of ref) groups.set(v.aiReferral, [...(groups.get(v.aiReferral) || []), v]);
+  const row = (label, list) => {
+    const reach = (f) => list.filter((v) => v.views.some((w) => f(w.path))).length;
+    const product = reach((p) => p.startsWith("/product/"));
+    const cart = reach((p) => p.startsWith("/cart"));
+    const orders = list.filter((v) => v.converted).length;
+    return `| ${label} | ${list.length} | ${product} (${pct(product, list.length)}) | ${cart} (${pct(cart, list.length)}) | ${orders} (${pct(orders, list.length)}) |\n`;
+  };
+  let md = `## Visits from AI answers\n\nPeople who arrived from a link in an AI answer (referrer: the assistant's site), by source, against the other people.\n\n`;
+  md += `| Source | Visits | Product page | Cart | Orders |\n| --- | ---: | ---: | ---: | ---: |\n`;
+  for (const [id, list] of [...groups.entries()].sort((a, b) => b[1].length - a[1].length)) md += row(id, list);
+  md += row("All AI answers", ref);
+  md += row("Other people", people.filter((v) => !v.aiReferral));
+  return md + "\n";
+}
+
 const total = visits.length;
 const converted = visits.filter((v) => v.converted).length;
 const mobile = visits.filter((v) => v.mobile).length;
@@ -248,5 +270,6 @@ md += table("Checkout (/checkout)", (p) => p.startsWith("/checkout"));
 md += byActor();
 md += couponEffect();
 md += assistantFunnel();
+md += aiReferrals();
 writeFileSync(outFile, md);
 console.log(`${total} visits → ${outFile}`);

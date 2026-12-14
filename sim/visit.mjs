@@ -10,6 +10,8 @@
 // (actor, profile), so a people/agent classifier can be checked against it.
 // Some visitors use the shop assistant first (sim/config.json, "assistant"),
 // logged as assistant: { page, question, typed, understood, recommended, claimedAdd, inCart }.
+// Some people arrive from an AI answer (sim/config.json, "aiReferral"): the AI
+// assistant is the referrer, logged as aiReferral: "chatgpt" and so on.
 // Every visit enters with ?fp_visit=<log id> and logs the Dynatrace cookies,
 // so each log line can be joined to its Dynatrace session.
 //
@@ -560,13 +562,19 @@ async function visit(n) {
   }
 
   try {
-    const fromNewsletter = !agent && chance(config.entry.homeFromNewsletter);
-    const toHome = agent ? !chance(agent.entryProduct) : chance(config.entry.home);
-    const startUrl = toHome
+    // Some people arrive from an AI answer (ChatGPT, Perplexity…): the link carries the
+    // assistant as referrer, and sometimes a utm_source (ChatGPT adds utm_source=chatgpt.com).
+    const R = config.aiReferral;
+    const aiRef = !agent && R && chance(R.share) ? weighted(R.sources) : null;
+    const fromNewsletter = !agent && !aiRef && chance(config.entry.homeFromNewsletter);
+    const toHome = agent ? !chance(agent.entryProduct) : aiRef ? !chance(R.landOnProduct) : chance(config.entry.home);
+    let startUrl = toHome
       ? SITE + (fromNewsletter ? "?utm_source=newsletter&utm_medium=email" : "")
-      : SITE + "product/" + pick(agent ? PRODUCT_IDS : ["SKY-100", "SKY-130", "DOB-200", "BIN-1050", "EYE-KIT"]);
-    log.entry = pathOf(startUrl) + (fromNewsletter ? "?utm_source=newsletter" : "");
-    await page.goto(withParam(startUrl, "fp_visit", log.id), { waitUntil: "load" });
+      : SITE + "product/" + pick(agent || aiRef ? PRODUCT_IDS : ["SKY-100", "SKY-130", "DOB-200", "BIN-1050", "EYE-KIT"]);
+    if (aiRef && aiRef.utm) startUrl = withParam(startUrl, "utm_source", aiRef.utm);
+    log.entry = pathOf(startUrl) + (fromNewsletter ? "?utm_source=newsletter" : "") + (aiRef && aiRef.utm ? `?utm_source=${aiRef.utm}` : "");
+    if (aiRef) log.aiReferral = aiRef.id;
+    await page.goto(withParam(startUrl, "fp_visit", log.id), { waitUntil: "load", ...(aiRef ? { referer: aiRef.referrer } : {}) });
     await enter();
     if (agent) {
       // Agents ignore the cookie banner and never try a coupon.
