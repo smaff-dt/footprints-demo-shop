@@ -117,8 +117,8 @@ function shownName(key, pageName) {
 function table(name, pageKey) {
   const a = analyse(pageKey);
   if (!a.visits) return "";
-  // The cookie banner is left out: Footprints hides bars fixed to the bottom in its pictures.
-  const rows = [...a.els.entries()].filter(([key, t]) => t.clicks > 0 && !key.startsWith("cookie-")).sort((x, y) => y[1].clicks - x[1].clicks);
+  // The cookie banner and the assistant are left out: Footprints hides what is fixed to the bottom in its pictures.
+  const rows = [...a.els.entries()].filter(([key, t]) => t.clicks > 0 && !key.startsWith("cookie-") && !key.startsWith("assistant-")).sort((x, y) => y[1].clicks - x[1].clicks);
   let md = `## ${name}\n\n${a.visits} visits, ${a.totalClicks} clicks.\n\n`;
   md += "| Element | Clicks | Visits clicking | Click share | Exposure | Click rate | Conversion | Rage clicks | Errors after click | Slow response |\n";
   md += "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n";
@@ -193,6 +193,46 @@ function couponEffect() {
   return md + row("Coupon error", hit) + row("No coupon error", inCart.filter((v) => !v.couponError)) + "\n";
 }
 
+/**
+ * The shop assistant's funnel, by actor: what the assistant says (it added the
+ * product to the cart) against what really happened (the product in the cart,
+ * then in an order). The gap is the out-of-stock product it does not check.
+ */
+function assistantFunnel() {
+  const used = visits.filter((v) => v.assistant && !v.assistant.failed);
+  if (!used.length) return "";
+  const rows = new Map();
+  for (const v of used) {
+    const a = v.actor || "person";
+    rows.set(a, [...(rows.get(a) || []), v]);
+  }
+  const line = (label, list, base) => {
+    const understood = list.filter((v) => v.assistant.understood).length;
+    const claimed = list.filter((v) => v.assistant.claimedAdd).length;
+    const inCart = list.filter((v) => v.assistant.claimedAdd && v.assistant.inCart).length;
+    const orders = list.filter((v) => v.assistant.claimedAdd && v.converted).length;
+    const share = base ? pct(list.length, base) : "–";
+    return `| ${label} | ${list.length} (${share}) | ${understood} (${pct(understood, list.length)}) | ${claimed} | ${inCart} (${pct(inCart, claimed)}) | ${orders} (${pct(orders, claimed)}) |\n`;
+  };
+  const byActor = (a) => visits.filter((v) => (v.actor || "person") === a).length;
+  let md = `## Shop assistant\n\nVisits that opened the assistant, by actor (share of that actor's visits). "Says added" is the assistant's own claim (RUM event assistant.step = added_to_cart); "Really in cart" and "Orders" are what happened. Orders count visits that went on to the order confirmation after the assistant's add.\n\n`;
+  md += `| Actor | Opened | Recommended a product | Says added to cart | Really in cart | Orders |\n| --- | ---: | ---: | ---: | ---: | ---: |\n`;
+  for (const [a, list] of [...rows.entries()].sort((x, y) => y[1].length - x[1].length)) md += line(a, list, byActor(a));
+  md += line("All", used, total);
+  const byProduct = new Map();
+  for (const v of used.filter((x) => x.assistant.recommended)) {
+    const r = byProduct.get(v.assistant.recommended) || { n: 0, claimed: 0, inCart: 0 };
+    r.n++;
+    if (v.assistant.claimedAdd) r.claimed++;
+    if (v.assistant.claimedAdd && v.assistant.inCart) r.inCart++;
+    byProduct.set(v.assistant.recommended, r);
+  }
+  md += `\n| Recommended product | Times | Says added | Really in cart |\n| --- | ---: | ---: | ---: |\n`;
+  for (const [id, r] of [...byProduct.entries()].sort((x, y) => y[1].n - x[1].n)) md += `| ${id} | ${r.n} | ${r.claimed} | ${r.inCart} |\n`;
+  const empty = visits.filter((v) => v.emptyCart).length;
+  return md + `\n${empty} visits reached an empty cart after the assistant's add and left.\n\n`;
+}
+
 const total = visits.length;
 const converted = visits.filter((v) => v.converted).length;
 const mobile = visits.filter((v) => v.mobile).length;
@@ -207,5 +247,6 @@ md += table("Cart (/cart)", (p) => p.startsWith("/cart"));
 md += table("Checkout (/checkout)", (p) => p.startsWith("/checkout"));
 md += byActor();
 md += couponEffect();
+md += assistantFunnel();
 writeFileSync(outFile, md);
 console.log(`${total} visits → ${outFile}`);

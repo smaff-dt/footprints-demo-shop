@@ -8,6 +8,8 @@
 // Some visitors are AI agents (sim/config.json, "actors" and "agents"): they
 // move like software, not like people. Every visit logs who it really was
 // (actor, profile), so a people/agent classifier can be checked against it.
+// Some visitors use the shop assistant first (sim/config.json, "assistant"),
+// logged as assistant: { page, question, typed, understood, recommended, claimedAdd, inCart }.
 // Every visit enters with ?fp_visit=<log id> and logs the Dynatrace cookies,
 // so each log line can be joined to its Dynatrace session.
 //
@@ -383,9 +385,71 @@ async function visit(n) {
     return false;
   }
 
+  /** The cart is empty: the visitor came here because the assistant said it added a product it could not. */
+  async function emptyCart() {
+    const text = await page.locator("#cart-body").first().innerText({ timeout: 3000 }).catch(() => "");
+    if (!/empty/i.test(text)) return false;
+    log.emptyCart = true;
+    return true;
+  }
+
+  /**
+   * The shop assistant, on the page the visitor landed on: opens it, picks a
+   * suggestion or types a question, and may accept its Add to cart (which
+   * takes the visitor to the cart). True when the visitor is now on the cart.
+   */
+  async function useAssistant() {
+    const A = config.assistant;
+    if (!A || !chance(A.use[actor] || 0)) return false;
+    const rec = { page: view.path };
+    log.assistant = rec;
+    const wait = () => (agent ? agentPause() : pause());
+    await wait();
+    if (!(await click("#assistant-open", "assistant-open"))) {
+      rec.failed = "no assistant button";
+      return false;
+    }
+    await sleep(between(300, 700));
+    rec.typed = chance(agent ? A.typeOwnQuestion.agent : A.typeOwnQuestion.person);
+    if (rec.typed) {
+      rec.question = pick(A.questions);
+      await type("#assistant-input", "assistant-input", rec.question);
+      await click("#assistant-send", "assistant-send");
+    } else {
+      const chips = page.locator(".assistant-chip");
+      const k = Math.floor(rnd() * (await chips.count()));
+      rec.question = await chips.nth(k).getAttribute("data-question");
+      await click(`.assistant-chip >> nth=${k}`, "assistant-chip");
+    }
+    await sleep(between(400, 900));
+    const view_ = page.locator("#assistant-view");
+    if (!(await view_.isVisible().catch(() => false))) {
+      rec.understood = false;
+      await wait();
+      await click("#assistant-close", "assistant-close");
+      return false;
+    }
+    rec.understood = true;
+    rec.recommended = (await view_.getAttribute("href")).split("/").pop();
+    if (agent) await readText();
+    await wait();
+    if (!chance(agent ? A.addToCart.agent : A.addToCart.person)) {
+      rec.claimedAdd = false;
+      await click("#assistant-close", "assistant-close");
+      return false;
+    }
+    rec.claimedAdd = true;
+    const ok = await go("#assistant-add", "assistant-add");
+    rec.inCart = await page
+      .evaluate((id) => JSON.parse(localStorage.getItem("demo-cart") || "[]").some((l) => l.id === id), rec.recommended)
+      .catch(() => false);
+    return ok && view.path.startsWith("/cart");
+  }
+
   async function cart() {
     const C = config.cart;
     await pause();
+    if (await emptyCart()) return false;
     if (chance(C.coupon)) {
       await type("#coupon-code", "coupon-code", pick(["WINTER10", "SKY20", "FREESHIP"]));
       await click("#apply-coupon", "apply-coupon");
@@ -468,7 +532,10 @@ async function visit(n) {
       if (chance(agent.addToCart)) return go("#add-to-cart", "add-to-cart");
       return productPages < agentProductPages ? openProductByUrl() : false;
     }
-    if (p.startsWith("/cart")) return chance(agent.checkout) ? go("#go-checkout", "go-checkout") : false;
+    if (p.startsWith("/cart")) {
+      if (await emptyCart()) return false;
+      return chance(agent.checkout) ? go("#go-checkout", "go-checkout") : false;
+    }
     if (p.startsWith("/checkout")) {
       const fields = [
         ["#email", "email", `agent${Math.floor(rnd() * 1e6)}@example.com`],
@@ -503,12 +570,14 @@ async function visit(n) {
     await enter();
     if (agent) {
       // Agents ignore the cookie banner and never try a coupon.
+      await useAssistant();
       for (let steps = 0; steps < 12; steps++) if (!(await agentStep(view.path))) break;
     } else {
     // The cookie banner: accept, reject, or leave it there.
     const c = rnd();
     if (c < config.cookies.accept) await click("#cookie-accept", "cookie-accept");
     else if (c < config.cookies.accept + config.cookies.reject) await click("#cookie-reject", "cookie-reject");
+    await useAssistant();
 
     for (let steps = 0; steps < 12; steps++) {
       const p = view.path;

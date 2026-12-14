@@ -36,6 +36,7 @@ ${rumTag}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)} · Skyward Optics (demo)</title>
 <link rel="stylesheet" href="${base}shop.css">
+<script>window.SKYWARD_PRODUCTS=${JSON.stringify(PRODUCTS.map(({ id, name, price, category, stock }) => ({ id, name, price, category, stock: stock || "in_stock" })))};</script>
 <script src="${base}shop.js" defer></script>
 </head>
 <body class="${bodyClass}">
@@ -64,6 +65,20 @@ ${body}
     <div><h4>Skyward Optics</h4><a href="${base}#about">About</a><a href="${base}#careers">Careers</a></div>
   </div>
 </footer>
+<button class="assistant-open" id="assistant-open" type="button" aria-controls="assistant-panel">Ask Skyward</button>
+<section class="assistant" id="assistant-panel" aria-label="Shop assistant" hidden>
+  <header><strong>Skyward assistant</strong><span class="assistant-tag">demo · rule based</span><button type="button" id="assistant-close" aria-label="Close">×</button></header>
+  <div class="assistant-log" id="assistant-log" aria-live="polite"><p class="bot">Hi! Tell me what you want to see in the sky and I will pick a product for you.</p></div>
+  <div class="assistant-chips">
+    <button type="button" class="assistant-chip" data-question="My first telescope">My first telescope</button>
+    <button type="button" class="assistant-chip" data-question="I want to see Saturn and Jupiter">Planets</button>
+    <button type="button" class="assistant-chip" data-question="Galaxies and nebulae, the bigger the better">Galaxies and nebulae</button>
+    <button type="button" class="assistant-chip" data-question="Something light to take on holiday">For travel</button>
+    <button type="button" class="assistant-chip" data-question="Binoculars for stargazing">Binoculars</button>
+    <button type="button" class="assistant-chip" data-question="A gift under $100">A gift under $100</button>
+  </div>
+  <form class="assistant-ask" id="assistant-form"><input id="assistant-input" placeholder="Ask about telescopes…" aria-label="Your question" autocomplete="off"><button class="btn btn-dark" id="assistant-send" type="submit">Ask</button></form>
+</section>
 <div class="cookie" id="cookie-banner" role="dialog" aria-label="Cookies">
   <span>We use cookies to improve your visit.</span>
   <button data-answer="accepted" id="cookie-accept">Accept all</button>

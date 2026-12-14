@@ -61,6 +61,48 @@ In the simulator, 60% of the people and 70% of the agents who land on it
 leave (`outOfStock` in `sim/config.json`); the others look at another product.
 The log marks those visits with `outOfStockSeen: true`.
 
+### Shop assistant
+
+Every page has an **Ask Skyward** button (bottom right) that opens a small
+shop assistant. It is the "AI the shop invests in" of the demo, kept simple:
+no LLM, keyword rules in `site/shop.js` (`RULES`). It understands six
+suggestions and free questions about first telescopes, planets, galaxies,
+travel, the Sun, binoculars, gifts and accessories, recommends one product,
+and can add it to the cart, then takes the visitor there.
+
+It reports every step to Dynatrace RUM as custom events (`dynatrace.sendEvent`):
+
+| Key (`event_properties.…`) | Values |
+| --- | --- |
+| `assistant.step` | `opened`, `asked`, `not_understood`, `recommended`, `opened_product`, `added_to_cart`, `closed` |
+| `assistant.conversation` | One id per browser tab session, on every step |
+| `assistant.page` | Where it was used: `home`, `product`, `cart`, `checkout`, `order_confirmed` |
+| `assistant.intent` | On `asked`, `recommended`, `added_to_cart`: `beginner`, `planets`, `deep_sky`, `travel`, `solar`, `binoculars`, `gift`, `accessories`, `unknown` |
+| `product.id` | On `recommended`, `opened_product`, `added_to_cart` |
+
+The order confirmation page reports the **verified outcome**:
+`order.products` (product ids, comma separated), `order.value` (USD) and,
+when an assistant line was in the cart, `assistant.conversation`.
+
+`added_to_cart` is what the assistant **says** it did. FRICTION: it does not
+check stock, so for the Deep Sky 200 (out of stock, what "Galaxies and
+nebulae" leads to) it says "added to your cart" but the cart stays as it was.
+Claimed adds against real orders is the assistant's funnel in Lense.
+
+As for `product.*`, Dynatrace keeps these keys only if they are in the
+frontend's allowed API-reported properties: `assistant.step`,
+`assistant.conversation`, `assistant.page`, `assistant.intent`,
+`order.products`, `order.value`.
+
+In the simulator (`assistant` in `sim/config.json`), 12% of the people, 35%
+of the declared agents and 15% of the undeclared agents open it on the page
+they land on. People pick a suggestion or type (35%), agents always type a
+question, some of which the assistant does not understand. 55% of the people
+and 70% of the agents accept its Add to cart. Visitors who find an empty cart
+leave. The log has `assistant: { page, question, typed, understood,
+recommended, claimedAdd, inCart }` and `emptyCart`; `report.md` has a "Shop
+assistant" section.
+
 ### People and AI agents
 
 Each visit is played by an **actor**, logged as `actor` with a `profile`:

@@ -256,5 +256,37 @@
       "min": 40,
       "max": 140
     }
+  },
+  "assistant": {
+    "_about": "The shop assistant (rule based, site/shop.js). Share of visits that open it on the page they land on, by actor; then they pick a suggestion or type a question (questions: the ones the assistant understands, and some it does not), and may accept its Add to cart. The log has assistant: { question, intent, recommended, claimedAdd, inCart }.",
+    "use": {
+      "person": 0.12,
+      "agent-declared": 0.35,
+      "agent-undeclared": 0.15
+    },
+    "typeOwnQuestion": {
+      "person": 0.35,
+      "agent": 1.0
+    },
+    "addToCart": {
+      "person": 0.55,
+      "agent": 0.7
+    },
+    "_emptyCart": "Visitors who reach an empty cart (the assistant said it added an out-of-stock product) leave.",
+    "questions": [
+      "My first telescope",
+      "I want to see Saturn and Jupiter",
+      "Galaxies and nebulae, the bigger the better",
+      "Something light to take on holiday",
+      "Binoculars for stargazing",
+      "A gift under $100",
+      "best telescope for deep sky objects under $1000",
+      "which scope shows the rings of saturn",
+      "compact telescope for camping trips",
+      "eyepiece set for my reflector",
+      "do you ship to Canada?",
+      "what is your return policy",
+      "is the SKY-130 better than a 6 inch dobsonian for astrophotography"
+    ]
   }
 }

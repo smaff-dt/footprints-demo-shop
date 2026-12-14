@@ -11,6 +11,18 @@
     }
   }
 
+  // Sends a custom event to Dynatrace RUM (event properties, new RUM JavaScript
+  // API). The tag may still be starting: try for a few seconds. Dynatrace keeps
+  // each key only if it is in the frontend's allowed API-reported properties.
+  function rumEvent(props) {
+    var tries = 0;
+    (function send() {
+      var dt = window.dynatrace;
+      if (dt && typeof dt.sendEvent === "function") dt.sendEvent(props);
+      else if (tries++ < 20) setTimeout(send, 250);
+    })();
+  }
+
   // Cart, kept in the browser.
   function readCart() {
     try {
@@ -99,16 +111,10 @@
     // new RUM JavaScript API). The tag may still be starting: try for a few seconds.
     var product = document.querySelector(".product");
     if (product) {
-      var tries = 0;
-      (function report() {
-        var dt = window.dynatrace;
-        if (dt && typeof dt.sendEvent === "function") {
-          dt.sendEvent({
-            "event_properties.product.id": product.getAttribute("data-product-id"),
-            "event_properties.product.availability": product.getAttribute("data-availability"),
-          });
-        } else if (tries++ < 20) setTimeout(report, 250);
-      })();
+      rumEvent({
+        "event_properties.product.id": product.getAttribute("data-product-id"),
+        "event_properties.product.availability": product.getAttribute("data-availability"),
+      });
     }
     // FRICTION (slow response): choosing an aperture recalculates everything, 450 ms.
     document.querySelectorAll(".variant").forEach(function (b) {
@@ -181,8 +187,194 @@
     });
     form.addEventListener("submit", function (e) {
       e.preventDefault();
+      // The order, kept until the confirmation page reports it to Dynatrace.
+      try {
+        sessionStorage.setItem("demo-last-order", JSON.stringify(readCart()));
+      } catch (err) {
+        /* ignore */
+      }
       writeCart([]);
       location.href = BASE + "order-confirmed";
+    });
+  }
+
+  // Order confirmed: the verified outcome. Tells Dynatrace what was really
+  // ordered, its value, and the assistant conversation that led to it, if any.
+  function confirmedPage() {
+    if (!document.getElementById("back-to-shop")) return;
+    var lines;
+    try {
+      lines = JSON.parse(sessionStorage.getItem("demo-last-order") || "null");
+      sessionStorage.removeItem("demo-last-order");
+    } catch (e) {
+      lines = null;
+    }
+    if (!lines || !lines.length) return;
+    var conv = lines.map(function (l) { return l.conversation; }).filter(Boolean)[0] || "";
+    var props = {
+      "event_properties.order.products": lines.map(function (l) { return l.id; }).join(","),
+      "event_properties.order.value": lines.reduce(function (s, l) { return s + l.price * l.qty; }, 0),
+    };
+    if (conv) props["event_properties.assistant.conversation"] = conv;
+    rumEvent(props);
+  }
+
+  // ---- Shop assistant: a simple rule-based assistant, the "AI the shop invests
+  // in" of the demo. It picks a product from keywords, adds it to the cart, and
+  // reports every step to Dynatrace RUM (event_properties.assistant.*):
+  //   opened → asked → recommended (or not_understood) → added_to_cart.
+  // "added_to_cart" is what the assistant SAYS it did. What really happened is
+  // in the cart and in the order (event_properties.order.*).
+  // FRICTION (broken promise): the assistant does not check stock. For the
+  // Deep Sky 200 (out of stock) it says "added to your cart", but the cart
+  // refuses it and stays as it was.
+  var RULES = [
+    { intent: "deep_sky", words: ["galax", "nebula", "deep sky", "deep-sky", "faint", "dobson", "bigger", "biggest", "large aperture"], product: "DOB-200" },
+    { intent: "planets", words: ["planet", "saturn", "jupiter", "mars", "rings"], product: "SKY-130" },
+    { intent: "travel", words: ["travel", "holiday", "vacation", "light", "portable", "compact", "camping", "trip"], product: "TRV-70" },
+    { intent: "solar", words: ["sun", "solar", "eclipse"], product: "FLT-SUN" },
+    { intent: "binoculars", words: ["binocular", "bird", "hiking", "both eyes"], product: "BIN-1050" },
+    { intent: "gift", words: ["gift", "present", "under $100", "cheap", "budget", "book", "atlas"], product: "BK-ATLAS" },
+    { intent: "accessories", words: ["eyepiece", "accessor", "mount", "tracking"], product: "EYE-KIT" },
+    { intent: "beginner", words: ["first", "beginner", "start", "kid", "child", "moon", "easy"], product: "SKY-100" },
+  ];
+  var WHY = {
+    deep_sky: "With 200 mm of aperture it gathers the faint light of galaxies and nebulae.",
+    planets: "Its 130 mm mirror shows Saturn's rings and Jupiter's bands.",
+    travel: "It fits in a backpack and sets up in a minute.",
+    solar: "It makes the Sun safe to look at, eclipses included.",
+    binoculars: "Wide field, bright image: the classic for scanning the Milky Way.",
+    gift: "A favourite present: every season's sky, on paper.",
+    accessories: "Four eyepieces to get more out of the telescope you already have.",
+    beginner: "Easy to set up, sharp views of the Moon, nothing to collimate.",
+  };
+  function catalogue(id) {
+    return (window.SKYWARD_PRODUCTS || []).filter(function (p) { return p.id === id; })[0];
+  }
+  function understand(text) {
+    var t = String(text || "").toLowerCase();
+    for (var i = 0; i < RULES.length; i++) {
+      for (var j = 0; j < RULES[i].words.length; j++) if (t.indexOf(RULES[i].words[j]) >= 0) return RULES[i];
+    }
+    return null;
+  }
+  function pageType() {
+    var p = location.pathname;
+    if (/\/product\//.test(p)) return "product";
+    if (/\/cart/.test(p)) return "cart";
+    if (/\/checkout/.test(p)) return "checkout";
+    if (/\/order-confirmed/.test(p)) return "order_confirmed";
+    return "home";
+  }
+  function conversationId() {
+    var id = null;
+    try {
+      id = sessionStorage.getItem("demo-assistant-conversation");
+    } catch (e) {
+      /* ignore */
+    }
+    if (!id) {
+      id = "c-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+      try {
+        sessionStorage.setItem("demo-assistant-conversation", id);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    return id;
+  }
+  function assistantEvent(step, extra) {
+    var props = {
+      "event_properties.assistant.step": step,
+      "event_properties.assistant.conversation": conversationId(),
+      "event_properties.assistant.page": pageType(),
+    };
+    for (var k in extra || {}) props["event_properties." + k] = extra[k];
+    rumEvent(props);
+  }
+  function assistant() {
+    var open = document.getElementById("assistant-open");
+    var panel = document.getElementById("assistant-panel");
+    if (!open || !panel) return;
+    var log = document.getElementById("assistant-log");
+    var input = document.getElementById("assistant-input");
+    function say(text, who) {
+      var p = document.createElement("p");
+      p.className = who;
+      p.textContent = text;
+      log.appendChild(p);
+      log.scrollTop = log.scrollHeight;
+      return p;
+    }
+    open.addEventListener("click", function () {
+      panel.hidden = false;
+      open.hidden = true;
+      assistantEvent("opened");
+      input.focus();
+    });
+    document.getElementById("assistant-close").addEventListener("click", function () {
+      panel.hidden = true;
+      open.hidden = false;
+      assistantEvent("closed");
+    });
+    function ask(question) {
+      if (!question) return;
+      say(question, "me");
+      var rule = understand(question);
+      assistantEvent("asked", rule ? { "assistant.intent": rule.intent } : { "assistant.intent": "unknown" });
+      if (!rule) {
+        say("Sorry, I did not get that. Try one of the suggestions: first telescope, planets, galaxies, travel, binoculars or a gift.", "bot");
+        assistantEvent("not_understood");
+        return;
+      }
+      var p = catalogue(rule.product);
+      say("I recommend the " + p.name + ". " + WHY[rule.intent], "bot");
+      assistantEvent("recommended", { "assistant.intent": rule.intent, "product.id": p.id });
+      var card = document.createElement("div");
+      card.className = "assistant-reco";
+      card.innerHTML =
+        '<span class="name"></span><span class="price"></span>' +
+        '<div class="row"><button type="button" class="btn btn-primary" id="assistant-add">Add to cart</button>' +
+        '<a class="btn btn-ghost" id="assistant-view">See product</a></div>';
+      card.querySelector(".name").textContent = p.name;
+      card.querySelector(".price").textContent = "$" + p.price;
+      var view = card.querySelector("#assistant-view");
+      view.href = BASE + "product/" + p.id;
+      view.addEventListener("click", function () {
+        assistantEvent("opened_product", { "product.id": p.id });
+      });
+      // Earlier recommendations lose their buttons' ids: the newest is the one to use.
+      log.querySelectorAll("#assistant-add, #assistant-view").forEach(function (el) { el.removeAttribute("id"); });
+      log.appendChild(card);
+      log.scrollTop = log.scrollHeight;
+      card.querySelector(".btn-primary").addEventListener("click", function () {
+        // The assistant's claim: sent whatever the cart does next.
+        assistantEvent("added_to_cart", { "assistant.intent": rule.intent, "product.id": p.id });
+        say("Done: the " + p.name + " is in your cart. Taking you there now.", "bot");
+        if (p.stock !== "out_of_stock") {
+          var lines = readCart();
+          var line = lines.filter(function (l) { return l.id === p.id; })[0];
+          if (line) {
+            line.qty += 1;
+            line.conversation = conversationId();
+          } else lines.push({ id: p.id, name: p.name, price: p.price, qty: 1, conversation: conversationId() });
+          writeCart(lines);
+        }
+        setTimeout(function () {
+          location.href = BASE + "cart";
+        }, 600);
+      });
+    }
+    panel.querySelectorAll(".assistant-chip").forEach(function (chip) {
+      chip.addEventListener("click", function () {
+        ask(chip.getAttribute("data-question"));
+      });
+    });
+    document.getElementById("assistant-form").addEventListener("submit", function (e) {
+      e.preventDefault();
+      var q = input.value.trim();
+      input.value = "";
+      ask(q);
     });
   }
 
@@ -194,5 +386,7 @@
     productPage();
     cartPage();
     checkoutPage();
+    confirmedPage();
+    assistant();
   });
 })();

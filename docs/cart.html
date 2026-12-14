@@ -6,6 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Your cart · Skyward Optics (demo)</title>
 <link rel="stylesheet" href="./shop.css">
+<script>window.SKYWARD_PRODUCTS=[{"id":"SKY-100","name":"Skyward 100 Refractor","price":349,"category":"Telescopes","stock":"in_stock"},{"id":"SKY-130","name":"Skyward 130 Reflector","price":529,"category":"Telescopes","stock":"in_stock"},{"id":"TRV-70","name":"Traveller 70 Compact","price":179,"category":"Telescopes","stock":"in_stock"},{"id":"DOB-200","name":"Deep Sky 200 Dobsonian","price":899,"category":"Telescopes","stock":"out_of_stock"},{"id":"BIN-1050","name":"Field 10x50 Binoculars","price":139,"category":"Binoculars","stock":"in_stock"},{"id":"BIN-842","name":"Pocket 8x42 Binoculars","price":229,"category":"Binoculars","stock":"in_stock"},{"id":"EYE-KIT","name":"Eyepiece Starter Kit","price":89,"category":"Accessories","stock":"in_stock"},{"id":"FLT-SUN","name":"Solar Filter 100 mm","price":59,"category":"Accessories","stock":"in_stock"},{"id":"MNT-EQ3","name":"EQ3 Tracking Mount","price":459,"category":"Accessories","stock":"in_stock"},{"id":"BK-ATLAS","name":"Night Sky Atlas","price":29,"category":"Books","stock":"in_stock"}];</script>
 <script src="./shop.js" defer></script>
 </head>
 <body class="">
@@ -41,6 +42,20 @@
     <div><h4>Skyward Optics</h4><a href="./#about">About</a><a href="./#careers">Careers</a></div>
   </div>
 </footer>
+<button class="assistant-open" id="assistant-open" type="button" aria-controls="assistant-panel">Ask Skyward</button>
+<section class="assistant" id="assistant-panel" aria-label="Shop assistant" hidden>
+  <header><strong>Skyward assistant</strong><span class="assistant-tag">demo · rule based</span><button type="button" id="assistant-close" aria-label="Close">×</button></header>
+  <div class="assistant-log" id="assistant-log" aria-live="polite"><p class="bot">Hi! Tell me what you want to see in the sky and I will pick a product for you.</p></div>
+  <div class="assistant-chips">
+    <button type="button" class="assistant-chip" data-question="My first telescope">My first telescope</button>
+    <button type="button" class="assistant-chip" data-question="I want to see Saturn and Jupiter">Planets</button>
+    <button type="button" class="assistant-chip" data-question="Galaxies and nebulae, the bigger the better">Galaxies and nebulae</button>
+    <button type="button" class="assistant-chip" data-question="Something light to take on holiday">For travel</button>
+    <button type="button" class="assistant-chip" data-question="Binoculars for stargazing">Binoculars</button>
+    <button type="button" class="assistant-chip" data-question="A gift under $100">A gift under $100</button>
+  </div>
+  <form class="assistant-ask" id="assistant-form"><input id="assistant-input" placeholder="Ask about telescopes…" aria-label="Your question" autocomplete="off"><button class="btn btn-dark" id="assistant-send" type="submit">Ask</button></form>
+</section>
 <div class="cookie" id="cookie-banner" role="dialog" aria-label="Cookies">
   <span>We use cookies to improve your visit.</span>
   <button data-answer="accepted" id="cookie-accept">Accept all</button>
