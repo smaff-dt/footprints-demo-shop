@@ -258,7 +258,7 @@
     }
   },
   "assistant": {
-    "_about": "The shop assistant (rule based, site/shop.js). Share of visits that open it on the page they land on, by actor; then they pick a suggestion or type a question (questions: the ones the assistant understands, and some it does not), and may accept its Add to cart. The log has assistant: { question, intent, recommended, claimedAdd, inCart }.",
+    "_about": "The shop assistant (rule based, site/shop.js). Share of visits that open it on the page they land on, by actor; then they pick a suggestion or type a question (questions: the ones the assistant understands, and some it does not), and may accept its Add to cart. The log has assistant: { question, intent, recommended, claimedAdd, inCart }. The answer comes after the model's latency (see site/shop.js): people wait patienceMs, then close it. A wrong answer (not the expected product for the question) is followed by askAgain (a longer question, which goes to the large model), close, or going on with it. The log also has waitedMs, gaveUpWaiting, wrongAnswer, askedAgain, closedAfterWrongAnswer.",
     "use": {
       "person": 0.12,
       "agent-declared": 0.35,
@@ -287,7 +287,34 @@
       "do you ship to Canada?",
       "what is your return policy",
       "is the SKY-130 better than a 6 inch dobsonian for astrophotography"
-    ]
+    ],
+    "patienceMs": {
+      "person": [
+        2500,
+        9000
+      ],
+      "agent": 20000
+    },
+    "afterWrongAnswer": {
+      "askAgain": 0.5,
+      "close": 0.3
+    },
+    "_expected": "The product each question asks for, as the shop's rules read it; null: none (the assistant does not understand it).",
+    "expected": {
+      "My first telescope": "SKY-100",
+      "I want to see Saturn and Jupiter": "SKY-130",
+      "Galaxies and nebulae, the bigger the better": "DOB-200",
+      "Something light to take on holiday": "TRV-70",
+      "Binoculars for stargazing": "BIN-1050",
+      "A gift under $100": "BK-ATLAS",
+      "best telescope for deep sky objects under $1000": "DOB-200",
+      "which scope shows the rings of saturn": "SKY-130",
+      "compact telescope for camping trips": "TRV-70",
+      "eyepiece set for my reflector": "EYE-KIT",
+      "do you ship to Canada?": null,
+      "what is your return policy": null,
+      "is the SKY-130 better than a 6 inch dobsonian for astrophotography": "DOB-200"
+    }
   },
   "aiReferral": {
     "_about": "Share of people who arrive from a link in an AI answer. The referrer is the assistant's site (document.referrer, page.source.url in Dynatrace RUM); ChatGPT also adds utm_source=chatgpt.com. Most land on the product page the answer recommended. Shares of the sources are indicative. The log has aiReferral (the source id).",

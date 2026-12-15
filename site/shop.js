@@ -248,6 +248,37 @@
     accessories: "Four eyepieces to get more out of the telescope you already have.",
     beginner: "Easy to set up, sharp views of the Moon, nothing to collimate.",
   };
+  // ---- The assistant as an AI system. In the demo the "models" are the rules
+  // above, but each answer is reported as a model call would be: which model
+  // answered, tokens in and out, and how long the visitor waited
+  // (event_properties.assistant.model / tokens_in / tokens_out / latency_ms, on
+  // the "recommended" and "not_understood" steps). Cost is not sent: Lense
+  // computes it from the tokens and a price per model.
+  // Routing: short questions go to the small model, longer ones to the large.
+  // FRICTION (wrong answers): the small model sometimes picks the wrong product
+  // (MISROUTE); the large one is right but slow, with a long tail. Whether an
+  // answer was wrong is not sent: it shows in what the visitor does next (asks
+  // again, leaves) and in the verified order.
+  var MODELS = {
+    small: { id: "assistant-small", prompt: 1900, perWord: 1.4, wait: [350, 900], tail: 0.03, misroute: 0.2 },
+    large: { id: "assistant-large", prompt: 3400, perWord: 1.4, wait: [1300, 3400], tail: 0.1, misroute: 0 },
+  };
+  var MISROUTE = { deep_sky: "planets", planets: "beginner", travel: "binoculars", solar: "beginner", binoculars: "travel", gift: "accessories", accessories: "gift", beginner: "gift" };
+  function route(question) {
+    return String(question).length > 30 ? MODELS.large : MODELS.small;
+  }
+  function modelCall(model, question, answer) {
+    var w = model.wait;
+    var ms = w[0] + Math.random() * (w[1] - w[0]);
+    if (Math.random() < model.tail) ms += 3000 + Math.random() * 5000;
+    var words = String(question).split(/\s+/).filter(Boolean).length;
+    return {
+      "assistant.model": model.id,
+      "assistant.tokens_in": Math.round(model.prompt + words * model.perWord + Math.random() * 120),
+      "assistant.tokens_out": Math.round(String(answer).length / 4 + 12),
+      "assistant.latency_ms": Math.round(ms),
+    };
+  }
   function catalogue(id) {
     return (window.SKYWARD_PRODUCTS || []).filter(function (p) { return p.id === id; })[0];
   }
@@ -321,15 +352,32 @@
       if (!question) return;
       say(question, "me");
       var rule = understand(question);
+      var model = route(question);
+      if (rule && Math.random() < model.misroute) {
+        var wrong = MISROUTE[rule.intent];
+        rule = RULES.filter(function (r) { return r.intent === wrong; })[0] || rule;
+      }
       assistantEvent("asked", rule ? { "assistant.intent": rule.intent } : { "assistant.intent": "unknown" });
+      var answer = rule
+        ? "I recommend the " + catalogue(rule.product).name + ". " + WHY[rule.intent]
+        : "Sorry, I did not get that. Try one of the suggestions: first telescope, planets, galaxies, travel, binoculars or a gift.";
+      var call = modelCall(model, question, answer);
+      var typing = say("…", "bot typing");
+      setTimeout(function () {
+        typing.remove();
+        reply(rule, answer, call);
+      }, call["assistant.latency_ms"]);
+    }
+    function reply(rule, answer, call) {
+      say(answer, "bot");
       if (!rule) {
-        say("Sorry, I did not get that. Try one of the suggestions: first telescope, planets, galaxies, travel, binoculars or a gift.", "bot");
-        assistantEvent("not_understood");
+        assistantEvent("not_understood", call);
         return;
       }
       var p = catalogue(rule.product);
-      say("I recommend the " + p.name + ". " + WHY[rule.intent], "bot");
-      assistantEvent("recommended", { "assistant.intent": rule.intent, "product.id": p.id });
+      var props = { "assistant.intent": rule.intent, "product.id": p.id };
+      for (var k in call) props[k] = call[k];
+      assistantEvent("recommended", props);
       var card = document.createElement("div");
       card.className = "assistant-reco";
       card.innerHTML =

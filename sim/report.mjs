@@ -230,7 +230,15 @@ function assistantFunnel() {
   md += `\n| Recommended product | Times | Says added | Really in cart |\n| --- | ---: | ---: | ---: |\n`;
   for (const [id, r] of [...byProduct.entries()].sort((x, y) => y[1].n - x[1].n)) md += `| ${id} | ${r.n} | ${r.claimed} | ${r.inCart} |\n`;
   const empty = visits.filter((v) => v.emptyCart).length;
-  return md + `\n${empty} visits reached an empty cart after the assistant's add and left.\n\n`;
+  md += `\n${empty} visits reached an empty cart after the assistant's add and left.\n\n`;
+  // The assistant as an AI system: waits, wrong answers, and what people did next.
+  const n = (f) => used.filter((v) => f(v.assistant)).length;
+  const waits = used.map((v) => v.assistant.waitedMs).filter((x) => x != null).sort((a, b) => a - b);
+  const q = (p) => (waits.length ? Math.round(waits[Math.min(waits.length - 1, Math.floor(p * waits.length))]) : 0);
+  const wrong = used.filter((v) => v.assistant.wrongAnswer);
+  md += `### Waits and wrong answers\n\nTime to the assistant's answer (all answers of a visit): median ${q(0.5)} ms, 90th percentile ${q(0.9)} ms. ${n((a) => a.gaveUpWaiting)} visits closed it before the answer came.\n\n`;
+  md += `A wrong answer is a product other than the one the question asked for (sim/config.json, assistant.expected). ${wrong.length} visits got one: ${n((a) => a.askedAgain)} asked again, ${n((a) => a.closedAfterWrongAnswer)} closed the assistant, the others went on with it. Orders after a wrong answer: ${wrong.filter((v) => v.converted).length} (${pct(wrong.filter((v) => v.converted).length, wrong.length)}); after a right one: ${used.filter((v) => v.assistant.understood && !v.assistant.wrongAnswer && v.converted).length} (${pct(used.filter((v) => v.assistant.understood && !v.assistant.wrongAnswer && v.converted).length, used.filter((v) => v.assistant.understood && !v.assistant.wrongAnswer).length)}).\n\n`;
+  return md;
 }
 
 /** Visits from AI answers (the AI assistant as referrer), by source: funnel and orders, next to the other people. */

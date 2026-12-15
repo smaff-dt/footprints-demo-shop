@@ -103,6 +103,35 @@ leave. The log has `assistant: { page, question, typed, understood,
 recommended, claimedAdd, inCart }` and `emptyCart`; `report.md` has a "Shop
 assistant" section.
 
+#### The assistant as an AI system
+
+Each answer is reported as a model call would be, on the `recommended` and
+`not_understood` steps:
+
+| Key (`event_properties.…`) | Values |
+| --- | --- |
+| `assistant.model` | `assistant-small` (questions up to 30 characters) or `assistant-large` (longer ones) |
+| `assistant.tokens_in` | Prompt tokens: about 1,900 (small) or 3,400 (large), plus the question |
+| `assistant.tokens_out` | Answer tokens (answer length / 4) |
+| `assistant.latency_ms` | How long the visitor waited for the answer: small 350–900 ms, large 1.3–3.4 s, with a slow tail (+3–8 s for 3% of the small and 10% of the large answers) |
+
+The answer really takes that long (a "…" bubble in the meantime). Cost is not
+sent: Lense computes it from the tokens and a price per model.
+
+FRICTION (wrong answers): the small model picks the wrong product for 20% of
+the questions it understands (`MISROUTE` in `site/shop.js`, e.g. galaxies →
+the planets telescope). Whether an answer was wrong is not sent: it shows in
+what the visitor does next and in the verified order. In the simulator a
+wrong answer (not the product of `assistant.expected` for the question) is
+followed by asking again with a longer question, which goes to the large
+model (50%), closing the assistant (30%), or going on with it. People wait
+2.5–9 s for an answer, then close it; agents wait 20 s. The log also has
+`waitedMs`, `gaveUpWaiting`, `wrongAnswer`, `askedAgain` and
+`closedAfterWrongAnswer`; `report.md` has "Waits and wrong answers".
+
+These four keys too must be in the frontend's allowed API-reported
+properties (`tokens_in`, `tokens_out` and `latency_ms` as numbers).
+
 ### Visits from AI answers
 
 12% of the people arrive from a link in an AI answer (`aiReferral` in

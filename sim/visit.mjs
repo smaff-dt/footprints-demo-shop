@@ -423,6 +423,24 @@ async function visit(n) {
       rec.question = await chips.nth(k).getAttribute("data-question");
       await click(`.assistant-chip >> nth=${k}`, "assistant-chip");
     }
+    // The answer takes as long as the model does: a person waits so long, then
+    // closes the assistant; an agent waits longer.
+    const answered = async (before) => {
+      const t0 = Date.now();
+      const patience = agent ? A.patienceMs.agent : between(A.patienceMs.person[0], A.patienceMs.person[1]);
+      const ok = await page
+        .waitForFunction((n) => document.querySelectorAll("#assistant-log .bot:not(.typing)").length > n, before, { timeout: patience })
+        .then(() => true)
+        .catch(() => false);
+      rec.waitedMs = (rec.waitedMs || 0) + (Date.now() - t0);
+      return ok;
+    };
+    const botCount = () => page.locator("#assistant-log .bot:not(.typing)").count().catch(() => 0);
+    if (!(await answered(await botCount()))) {
+      rec.gaveUpWaiting = true;
+      await click("#assistant-close", "assistant-close");
+      return false;
+    }
     await sleep(between(400, 900));
     const view_ = page.locator("#assistant-view");
     if (!(await view_.isVisible().catch(() => false))) {
@@ -433,6 +451,31 @@ async function visit(n) {
     }
     rec.understood = true;
     rec.recommended = (await view_.getAttribute("href")).split("/").pop();
+    // A wrong answer (not the product the question asked for): ask again, give up, or go on with it.
+    const expected = A.expected && A.expected[rec.question];
+    if (expected && rec.recommended !== expected) {
+      rec.wrongAnswer = rec.recommended;
+      const r = rnd();
+      if (r < A.afterWrongAnswer.askAgain) {
+        rec.askedAgain = true;
+        await wait();
+        const before = await botCount();
+        await type("#assistant-input", "assistant-input", "Not that. I asked for: " + rec.question);
+        await click("#assistant-send", "assistant-send");
+        if (!(await answered(before))) {
+          rec.gaveUpWaiting = true;
+          await click("#assistant-close", "assistant-close");
+          return false;
+        }
+        await sleep(between(400, 900));
+        rec.recommended = (await page.locator("#assistant-view").getAttribute("href").catch(() => "")).split("/").pop();
+      } else if (r < A.afterWrongAnswer.askAgain + A.afterWrongAnswer.close) {
+        rec.closedAfterWrongAnswer = true;
+        await wait();
+        await click("#assistant-close", "assistant-close");
+        return false;
+      }
+    }
     if (agent) await readText();
     await wait();
     if (!chance(agent ? A.addToCart.agent : A.addToCart.person)) {

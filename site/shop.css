@@ -114,6 +114,7 @@ section.block h2 { font-size: 28px; margin: 0 0 24px; }
 .assistant-log { padding: 12px; overflow-y: auto; flex: 1; display: flex; flex-direction: column; gap: 8px; }
 .assistant-log p { margin: 0; padding: 8px 10px; border-radius: 10px; max-width: 90%; }
 .assistant-log .bot { background: #eef2f6; align-self: flex-start; }
+.assistant-log .typing { color: #5b6672; letter-spacing: 2px; }
 .assistant-log .me { background: #f2b544; align-self: flex-end; }
 .assistant-reco { border: 1px solid #e3e6ea; border-radius: 10px; padding: 10px; display: grid; gap: 6px; }
 .assistant-reco .name { font-weight: 700; }
