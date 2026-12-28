@@ -121,6 +121,7 @@ node ../sim/crawl.mjs --site https://footprints-shop.<account>.workers.dev/footp
 npx wrangler tail                       # shows "Log not sent" or "Trace not sent" if Dynatrace refuses them
 ```
 
-Last, set the repository variable `SHOP_SITE` (Settings › Secrets and variables ›
-Actions › Variables) to that same address, with the final `/`: the scheduled
-visitors then go through the Worker too, together with the simulated crawlers.
+The scheduled visitors and the simulated crawlers go through the Worker: its
+address is in `.github/workflows/visitors.yml`. To send the visitors straight to
+GitHub Pages again, set the repository variable `SHOP_SITE` (Settings › Secrets and
+variables › Actions › Variables) to that address, with the final `/`.

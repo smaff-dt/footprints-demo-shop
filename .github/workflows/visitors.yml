@@ -16,8 +16,9 @@ permissions:
   contents: write
 
 env:
-  # The repository variable SHOP_SITE sends the visitors through the proxy (proxy/README.md).
-  SHOP_SITE: ${{ vars.SHOP_SITE || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+  # The shop behind the proxy (proxy/README.md). The repository variable SHOP_SITE sends
+  # the visitors elsewhere, e.g. straight to GitHub Pages.
+  SHOP_SITE: ${{ vars.SHOP_SITE || 'https://footprints-shop.skyward-demo.workers.dev/footprints-demo-shop/' }}
 
 concurrency:
   group: visitors
@@ -65,7 +66,7 @@ jobs:
             --log run.jsonl
       - name: Send the simulated crawlers
         # They only make sense behind the proxy: RUM does not see them.
-        if: steps.tag.outputs.ready == 'true' && vars.SHOP_SITE != ''
+        if: steps.tag.outputs.ready == 'true' && !contains(env.SHOP_SITE, '.github.io')
         continue-on-error: true
         run: node sim/crawl.mjs --site "$SHOP_SITE"
       - name: Append to the logs branch
