@@ -3,3 +3,5 @@ logs/
 run.jsonl
 logbook/
 report.md
+.wrangler/
+.dev.vars

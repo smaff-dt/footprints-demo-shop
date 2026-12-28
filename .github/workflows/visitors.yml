@@ -15,6 +15,10 @@ on:
 permissions:
   contents: write
 
+env:
+  # The repository variable SHOP_SITE sends the visitors through the proxy (proxy/README.md).
+  SHOP_SITE: ${{ vars.SHOP_SITE || format('https://{0}.github.io/{1}/', github.repository_owner, github.event.repository.name) }}
+
 concurrency:
   group: visitors
   cancel-in-progress: false
@@ -30,7 +34,7 @@ jobs:
         id: tag
         run: |
           # Without the RUM tag, or the shop not online, Dynatrace would not see the visits: skip.
-          site="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/"
+          site="$SHOP_SITE"
           if grep -q "add site/rum-tag.html" docs/index.html; then
             echo "No Dynatrace RUM tag in the shop yet: no visits."
             echo "ready=false" >> "$GITHUB_OUTPUT"
@@ -56,9 +60,14 @@ jobs:
           QUIET: "1"
         run: |
           node sim/visit.mjs \
-            --site "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/" \
+            --site "$SHOP_SITE" \
             --visits "${{ github.event.inputs.visits || '150' }}" \
             --log run.jsonl
+      - name: Send the simulated crawlers
+        # They only make sense behind the proxy: RUM does not see them.
+        if: steps.tag.outputs.ready == 'true' && vars.SHOP_SITE != ''
+        continue-on-error: true
+        run: node sim/crawl.mjs --site "$SHOP_SITE"
       - name: Append to the logs branch
         if: steps.tag.outputs.ready == 'true'
         run: |

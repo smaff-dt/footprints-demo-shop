@@ -1,0 +1,25 @@
+// ax.crawler.daily (contract 3 of Lense) from the proxy's logs: one row per day,
+// provider, crawler family and page group.
+// Simulated crawlers are included: filter on ax.simulated to keep them apart.
+// "ax.ok" counts 2xx answers of at least 2,000 bytes and 304 (the crawler already has the page).
+fetch logs, from: now()-7d
+| filter log.source == "footprints-proxy" and isNotNull(ax.crawler.provider) and ax.page.group != "risorsa"
+| fieldsAdd ax.day = formatTimestamp(timestamp, format: "yyyy-MM-dd"),
+            status = toLong(http.response.status_code),
+            bytes = toLong(http.response.body.size),
+            ttfb = toDouble(ax.ttfb.ms),
+            is_verified = toString(ax.verified)
+| fieldsAdd success = status >= 200 and status < 300
+| fieldsAdd empty = success and http.request.method == "GET" and bytes < 2000 and ax.page.group != "file_agenti"
+| summarize ax.requests = count(),
+            ax.ok = countIf((success and not empty) or status == 304),
+            ax.empty = countIf(empty),
+            ax.blocked = countIf(status == 403 or status == 429),
+            ax.not_found = countIf(status == 404),
+            ax.ttfb.p50.ms = median(ttfb),
+            verified_yes = countIf(is_verified == "true"),
+            verified_known = countIf(isNotNull(is_verified)),
+            by: { ax.day, ax.crawler.provider, ax.crawler.family, ax.page.group, ax.config.version }
+| fieldsAdd ax.verified = if(verified_known > 0, toDouble(verified_yes) / verified_known)
+| fieldsRemove verified_yes, verified_known
+| sort ax.day desc, ax.requests desc

@@ -1,0 +1,6 @@
+// Who gets a 403 or a 429, where, and from which rule of the proxy.
+fetch logs, from: now()-7d
+| filter log.source == "footprints-proxy" and isNotNull(ax.block.rule)
+| summarize requests = count(), last = max(timestamp),
+            by: { ax.client.kind, ax.client.name, ax.page.group, ax.block.rule, http.response.status_code, ax.simulated }
+| sort requests desc

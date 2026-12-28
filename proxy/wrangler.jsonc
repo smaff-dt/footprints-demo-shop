@@ -1,0 +1,21 @@
+{
+  // Cloudflare Worker in front of the shop on GitHub Pages. See README.md.
+  "name": "footprints-shop",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "vars": {
+    "ORIGIN": "https://smaff-dt.github.io",
+    // Same path as on GitHub Pages, so Lense's journey rules match unchanged.
+    "BASE_PATH": "/footprints-demo-shop",
+    // Extra 403s for the demo, "crawler:page group" separated by commas,
+    // e.g. "OAI-SearchBot:prodotto" (a WAF rule that shuts ChatGPT search out).
+    "BLOCK_EXTRA": ""
+  },
+  // DT_ENV_URL and DT_TOKEN are secrets (wrangler secret put): this repository is public.
+  "ratelimits": [
+    // Pages a crawler, other bot or script can ask for, per bot and IP. The period can only be 10 or 60 s.
+    { "name": "BOT_LIMIT", "namespace_id": "1001", "simple": { "limit": 20, "period": 60 } }
+  ]
+}
