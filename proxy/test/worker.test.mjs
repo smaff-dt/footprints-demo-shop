@@ -14,6 +14,7 @@ import protobuf from "protobufjs";
 const here = fileURLToPath(new URL(".", import.meta.url));
 const BASE = "/footprints-demo-shop";
 const HOME = readFileSync(`${here}../../docs/index.html`);
+const CSS = readFileSync(`${here}../../docs/shop.css`);
 const PRODUCT = readFileSync(`${here}../../docs/product/SKY-130.html`);
 const CHROME = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 
@@ -57,6 +58,7 @@ before(async () => {
   shop = createServer((req, res) => {
     seenByOrigin.push(req);
     const path = req.url.split("?")[0];
+    if (path === `${BASE}/shop.css`) return res.writeHead(200, { "content-type": "text/css; charset=utf-8" }).end(CSS);
     if (path === BASE) return res.writeHead(301, { location: `http://127.0.0.1:${shop.address().port}${BASE}/` }).end();
     const body = { [`${BASE}/`]: HOME, [`${BASE}/product/SKY-130`]: PRODUCT, [`${BASE}/checkout`]: PRODUCT }[path];
     if (!body) return res.writeHead(404, { "content-type": "text/html" }).end("<h1>404</h1>");
@@ -139,6 +141,7 @@ test("a person gets the shop, marked as having a backend; one record goes to Dyn
   assert.equal(r.body.toString(), original
     .replace("<html ", '<html data-backend="on" ')
     .replace(footprintsTag, '<script type="text/javascript" src="https://rum.example/jstag/lense.js" crossorigin="anonymous"></script>')
+    .replace('<link rel="stylesheet" href="../shop.css">', () => `<style>${CSS}</style>`)
     .replace("Demo store for testing Footprints.", "Demo store."));
   assert.equal(r.sent.url, "/api/v2/logs/ingest");
   assert.equal(r.sent.headers.authorization, "Api-Token dt0c01.test");
@@ -152,6 +155,14 @@ test("a person gets the shop, marked as having a backend; one record goes to Dyn
   assert.ok(!("ax.crawler.provider" in r.log));
   assert.ok(!JSON.stringify(r.log).includes("someone@example.com"), "no query string in the log");
   assert.equal(seenByOrigin.at(-1).headers.cookie, undefined);
+});
+
+test("images and styles can be loaded by Session Replay, from another site", async () => {
+  const r = await visit(`${BASE}/shop.css`, CHROME, { headers: { origin: "https://example.apps.dynatrace.com" } });
+  assert.equal(r.status, 200);
+  assert.equal(r.headers["access-control-allow-origin"], "*");
+  assert.equal(r.headers["cross-origin-resource-policy"], "cross-origin");
+  assert.equal((await visit(`${BASE}/`, CHROME)).headers["cross-origin-resource-policy"], undefined);
 });
 
 test("403: crawlers on the checkout, scripts on products, the demo rule", async () => {

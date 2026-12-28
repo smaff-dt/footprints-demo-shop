@@ -84,12 +84,18 @@ async function respond(request, url, env, client, group, started, visit) {
   }
   const size = body.byteLength;
   if (origin.status === 200 && origin.headers.get("content-type")?.startsWith("text/html")) {
-    body = forLense(new TextDecoder().decode(body), env);
+    body = forLense(new TextDecoder().decode(body), env, await stylesheet(env));
   }
   const response = new Response(size ? body : null, { status: origin.status, headers: origin.headers });
   // The body is already decompressed: Cloudflare compresses it again for the client.
   response.headers.delete("content-encoding");
   response.headers.delete("content-length");
+  // Session Replay loads images (and styles it has not stored) from here, into a page of
+  // Dynatrace's: they must be readable from another site.
+  if (group === "risorsa") {
+    response.headers.set("access-control-allow-origin", "*");
+    response.headers.set("cross-origin-resource-policy", "cross-origin");
+  }
   const location = response.headers.get("location");
   if (location?.startsWith(env.ORIGIN)) response.headers.set("location", location.slice(env.ORIGIN.length));
   return { response, rule: origin.status === 403 || origin.status === 429 ? "origine" : null, size, ttfb };
@@ -100,12 +106,31 @@ async function respond(request, url, env, client, group, started, visit) {
  * they are Lense's. So here they report to a RUM frontend of their own (RUM_TAG_SRC);
  * without one they report to none, never to Footprints'.
  */
-function forLense(html, env) {
+function forLense(html, env, css) {
   const tag = env.RUM_TAG_SRC ? `<script type="text/javascript" src="${env.RUM_TAG_SRC}" crossorigin="anonymous"></script>` : "";
   return html
     .replace("<html ", '<html data-backend="on" ') // tells shop.js that there is a backend
     .replace(/<script\b[^>]*\bsrc="[^"]*\/jstag\/[^"]*"[^>]*><\/script>/, () => tag)
+    // In the page, the styles are part of what Session Replay records: the replay does not
+    // depend on Dynatrace having stored shop.css, nor on loading it from here.
+    .replace(/<link rel="stylesheet" href="[^"]*shop\.css">/, (link) => (css ? `<style>${css}</style>` : link))
     .replace("Demo store for testing Footprints.", "Demo store.");
+}
+
+let styles = { css: null, until: 0 };
+
+/** shop.css, kept for five minutes; null when the origin does not give it: the page then links it as usual. */
+async function stylesheet(env) {
+  if (Date.now() < styles.until) return styles.css;
+  try {
+    const res = await fetch(`${env.ORIGIN}${env.BASE_PATH}/shop.css`, { signal: AbortSignal.timeout(3000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    styles = { css: await res.text(), until: Date.now() + 300_000 };
+    return styles.css;
+  } catch (e) {
+    console.warn(`shop.css not available: ${e.message}`);
+    return null;
+  }
 }
 
 const isSimulated = (request, visit) => !!visit || request.headers.has("x-fp-sim");
