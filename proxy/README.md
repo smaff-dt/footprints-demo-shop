@@ -138,3 +138,11 @@ npx wrangler tail                       # shows "Log not sent" or "Trace not sen
 
 The scheduled run (`.github/workflows/visitors.yml`) sends Lense's visitors and the
 simulated crawlers to `LENSE_SITE`, after Footprints' own.
+
+## Blind trial of Lense
+
+`node trial/publish.mjs` publishes, for four hours from the next full hour, a version of
+the Worker whose changes are encrypted in `trial/trial.enc`, so that whoever develops
+Lense does not know them. After that the shop goes back to normal by itself; the next
+`npx wrangler deploy` removes them. `lense-visitors.yml` sends the visitors on request.
+Once it is over, `node trial/publish.mjs --solution` prints what was changed.

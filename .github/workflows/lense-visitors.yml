@@ -1,0 +1,61 @@
+name: Simulated visitors, Lense only
+
+# On request: a batch of simulated visitors for the shop behind the proxy alone, without
+# a batch for Footprints (visitors.yml does both). Logged in logs-lense/ on the `logs` branch.
+on:
+  workflow_dispatch:
+    inputs:
+      visits:
+        description: "Number of visits"
+        default: "450"
+
+permissions:
+  contents: write
+
+env:
+  LENSE_SITE: https://skyward-shop.skyward-demo.workers.dev/footprints-demo-shop/
+
+concurrency:
+  # The same as visitors.yml: they write to the same branch.
+  group: visitors
+  cancel-in-progress: false
+
+jobs:
+  visit:
+    runs-on: ubuntu-latest
+    # 150 visits take about 7 minutes.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install Playwright and Chromium
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: Visit the shop behind the proxy
+        env:
+          QUIET: "1"
+          VISITS: ${{ inputs.visits }}
+        run: |
+          curl -fsS "$LENSE_SITE" | grep -q "Skyward"
+          node sim/visit.mjs --site "$LENSE_SITE" --visits "$VISITS" --log run-lense.jsonl
+          node sim/crawl.mjs --site "$LENSE_SITE"
+      - name: Append to the logs branch
+        if: always()
+        run: |
+          [ -f run-lense.jsonl ] || exit 0
+          git config user.name "demo-shop-visitors"
+          git config user.email "demo-shop-visitors@users.noreply.github.com"
+          day=$(date -u +%F)
+          for attempt in 1 2 3; do
+            rm -rf logbook
+            git fetch -q origin logs && git worktree add -q logbook FETCH_HEAD
+            mkdir -p logbook/logs-lense
+            cat run-lense.jsonl >> "logbook/logs-lense/$day.jsonl"
+            (cd logbook && git add . && git commit -qm "Lense visits $(date -u +%FT%H:%MZ)" && git push -q origin HEAD:logs) && exit 0
+            git worktree remove --force logbook
+            sleep $((attempt * 10))
+          done
+          exit 1
