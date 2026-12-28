@@ -11,6 +11,11 @@ agents don't run JavaScript, so Dynatrace RUM never sees them: the Worker does. 
 It sees only what goes through its own address. Visits to
 `smaff-dt.github.io` still bypass it.
 
+What Dynatrace shows of it is named after the shop, Skyward Optics. The path keeps the
+repository's name, and the RUM frontend is still `Footprints_demo_shop`: page rules
+and past data depend on both. The first data, of 28 December 2026, has
+services and logs called `footprints-*`.
+
 ## Bot rules (`src/rules.mjs`)
 
 | `ax.block.rule` | Answer | Who, where |
@@ -38,8 +43,8 @@ Pages served by the Worker carry `data-backend="on"`, which makes `shop.js` call
 it. On GitHub Pages there is no backend and orders stay in the browser, as before.
 What visitors type (name, address, card) never leaves the browser.
 
-The traces have three services: `footprints-checkout` calls `footprints-cart` and
-`footprints-payment`. They are modules of this one Worker, and their latency is made
+The traces have three services: `skyward-checkout` calls `skyward-cart` and
+`skyward-payment`. They are modules of this one Worker, and their latency is made
 up; calls, errors and exceptions are what really happened.
 
 ### The fault that hits agents, not people
@@ -65,7 +70,7 @@ The spans carry no Kubernetes fields: queries must use `service.name`.
 
 ## What it sends
 
-Traces go to `/api/v2/otlp/v1/traces` (protobuf). Logs with `log.source = "footprints-proxy"`:
+Traces go to `/api/v2/otlp/v1/traces` (protobuf). Logs with `log.source = "skyward-proxy"`:
 
 | Field | Meaning |
 | --- | --- |
@@ -107,7 +112,7 @@ token with `openpipeline:logs:ingest` and `openpipeline:traces:ingest`).
 cd proxy
 npm install
 npx wrangler login
-npx wrangler deploy                     # prints https://footprints-shop.<account>.workers.dev
+npx wrangler deploy                     # prints https://skyward-shop.<account>.workers.dev
 npx wrangler secret put DT_ENV_URL      # the environment's API address: https://<id>.live.dynatrace.com,
                                         # or its equivalent without ".apps" on other stages
 npx wrangler secret put DT_TOKEN
@@ -117,7 +122,7 @@ Until both secrets are set the shop works and nothing is sent. Then send the
 simulated crawlers and look for the logs:
 
 ```bash
-node ../sim/crawl.mjs --site https://footprints-shop.<account>.workers.dev/footprints-demo-shop/
+node ../sim/crawl.mjs --site https://skyward-shop.<account>.workers.dev/footprints-demo-shop/
 npx wrangler tail                       # shows "Log not sent" or "Trace not sent" if Dynatrace refuses them
 ```
 

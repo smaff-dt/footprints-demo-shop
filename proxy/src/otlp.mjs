@@ -78,7 +78,7 @@ export function encodeTraces(spans, resource = {}) {
       const own = spans.filter((s) => s.service === service);
       return bytes(1, [
         ...bytes(1, attributes(1, { "service.name": service, ...resource })),
-        ...bytes(2, [...bytes(1, string(1, "footprints-proxy")), ...own.flatMap((s) => bytes(2, span(s)))]),
+        ...bytes(2, [...bytes(1, string(1, "skyward-proxy")), ...own.flatMap((s) => bytes(2, span(s)))]),
       ]);
     }),
   );

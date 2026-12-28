@@ -1,5 +1,5 @@
 // The shop's backend: prices a cart, takes an order. Three services, reported as
-// such in the traces: footprints-checkout → footprints-cart, footprints-payment.
+// such in the traces: skyward-checkout → skyward-cart, skyward-payment.
 // They are modules of this one Worker and their latency is made up (LATENCY);
 // the calls, the errors and the traces are what really happened.
 //
@@ -35,7 +35,7 @@ export async function shopApi(request, route, env, trace, about) {
   const attributes = { "http.request.method": method, "http.route": route, "url.path": new URL(request.url).pathname, ...about };
   let status, body;
   try {
-    await trace.span({ service: "footprints-checkout", name: `${method} ${route}`, kind: "server", attributes }, async (span) => {
+    await trace.span({ service: "skyward-checkout", name: `${method} ${route}`, kind: "server", attributes }, async (span) => {
       try {
         body = await handler(request, env, trace, span);
         status = 200;
@@ -95,7 +95,7 @@ async function readOrder(request) {
 }
 
 function price(trace, parent, items) {
-  return call(trace, parent, "footprints-cart", "/price", async (span) => {
+  return call(trace, parent, "skyward-cart", "/price", async (span) => {
     await wait(LATENCY.cart);
     const lines = items.map((i) => ({ ...PRODUCTS.find((p) => p.id === i.id), qty: i.qty }));
     const total = lines.reduce((sum, l) => sum + l.price * l.qty, 0);
@@ -115,7 +115,7 @@ async function checkout(request, env, trace, span) {
   const { total, unavailable } = await price(trace, span, items);
   span.attributes["order.value"] = total;
   if (unavailable.length) throw new HttpError(409, `Out of stock: ${unavailable.join(", ")}`);
-  await call(trace, span, "footprints-payment", "/authorize", async (payment) => {
+  await call(trace, span, "skyward-payment", "/authorize", async (payment) => {
     payment.attributes["order.value"] = total;
     const on = inRollout(span.attributes["ax.visit"], Number(env.RISK_CHECK_SHARE || 0));
     payment.attributes["feature_flag.key"] = "typing-risk-check";

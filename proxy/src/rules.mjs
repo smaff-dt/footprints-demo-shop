@@ -2,7 +2,7 @@
 // Pure functions, no Worker APIs: tested in test/rules.test.mjs.
 // Values of the ax.* fields follow the ax.crawler.daily contract of Lense.
 
-export const CONFIG_VERSION = "footprints-proxy-v2";
+export const CONFIG_VERSION = "skyward-proxy-v3";
 
 const OPENAI = "https://openai.com/";
 // `ips`: the provider's published IP ranges, to tell the real crawler from a borrowed user agent.

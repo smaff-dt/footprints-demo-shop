@@ -40,7 +40,7 @@ ${rumTag}
 <script src="${base}shop.js" defer></script>
 </head>
 <body class="${bodyClass}">
-<div class="demo-note">Demo store for testing Footprints. Nothing here is for sale.</div>
+<div class="demo-note">Demo store. Nothing here is for sale.</div>
 <header class="site-header">
   <div class="wrap">
     <a class="logo" href="${base}">Skyward <span>Optics</span></a>

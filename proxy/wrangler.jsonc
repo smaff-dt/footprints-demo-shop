@@ -1,6 +1,6 @@
 {
   // Cloudflare Worker in front of the shop on GitHub Pages. See README.md.
-  "name": "footprints-shop",
+  "name": "skyward-shop",
   "main": "src/index.mjs",
   "compatibility_date": "2026-12-01",
   "workers_dev": true,

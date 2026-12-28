@@ -3,7 +3,7 @@
 // Simulated crawlers are included: filter on ax.simulated to keep them apart.
 // "ax.ok" counts 2xx answers of at least 2,000 bytes and 304 (the crawler already has the page).
 fetch logs, from: now()-7d
-| filter log.source == "footprints-proxy" and isNotNull(ax.crawler.provider) and ax.page.group != "risorsa"
+| filter log.source == "skyward-proxy" and isNotNull(ax.crawler.provider) and ax.page.group != "risorsa"
 | fieldsAdd ax.day = formatTimestamp(timestamp, format: "yyyy-MM-dd"),
             status = toLong(http.response.status_code),
             bytes = toLong(http.response.body.size),

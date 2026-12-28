@@ -116,7 +116,7 @@ async function sendLog(request, url, env, { client, group, visit, started, respo
     timestamp: started,
     severity: response.status >= 400 ? "warn" : "info",
     content: `${request.method} ${url.pathname} ${response.status} ${client.name}${rule ? ` (${rule})` : ""}`,
-    "log.source": "footprints-proxy",
+    "log.source": "skyward-proxy",
     "event.provider": "lense",
     "http.request.method": request.method,
     "url.path": url.pathname,

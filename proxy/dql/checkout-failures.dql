@@ -1,11 +1,11 @@
 // Orders refused by the backend, people and agents apart, with the cause and the
 // RUM session behind each: browser request → trace → service → exception.
 fetch spans, from: now()-24h
-| filter service.name == "footprints-checkout" and http.route == "/api/checkout" and span.kind == "server"
+| filter service.name == "skyward-checkout" and http.route == "/api/checkout" and span.kind == "server"
 | fieldsAdd trace = toString(trace.id)
 | lookup [
     fetch spans, from: now()-24h
-    | filter service.name == "footprints-payment" and isNotNull(span.events)
+    | filter service.name == "skyward-payment" and isNotNull(span.events)
     | expand span.events
     | filter span.events[span_event.name] == "exception"
     | fields trace = toString(trace.id), service = service.name, message = toString(span.events[exception.message])

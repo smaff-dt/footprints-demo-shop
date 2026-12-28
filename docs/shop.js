@@ -1,5 +1,5 @@
 // Behaviour shared by every page of the demo shop. The friction built in on
-// purpose is marked FRICTION: it is what Footprints should find.
+// purpose is marked FRICTION: it is what the analytics should find.
 (function () {
   var BASE = document.documentElement.getAttribute("data-base") || "./";
 

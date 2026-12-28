@@ -48,7 +48,7 @@ const seenByOrigin = [];
 const ingested = [];
 let dynatraceStatus = 204;
 // Fresh for every run: wrangler dev keeps the rate limit counters on disk.
-const state = mkdtempSync(join(tmpdir(), "footprints-proxy-"));
+const state = mkdtempSync(join(tmpdir(), "skyward-proxy-"));
 let worker, shop, dynatrace, site;
 
 const listen = (server) => new Promise((r) => server.listen(0, "127.0.0.1", () => r(server.address().port)));
@@ -228,10 +228,10 @@ test("an order typed by a person: 200, one trace through three services, from th
   assert.equal(r.json.total, 1087);
   assert.match(r.json.order, /^FP-/);
   assert.equal(r.sent.headers["content-type"], "application/x-protobuf");
-  assert.deepEqual([...new Set(r.spans.map((s) => s.service))].sort(), ["footprints-cart", "footprints-checkout", "footprints-payment"]);
+  assert.deepEqual([...new Set(r.spans.map((s) => s.service))].sort(), ["skyward-cart", "skyward-checkout", "skyward-payment"]);
   assert.ok(r.spans.every((s) => s.trace === TRACE_ID && s.trace_state === RUM.tracestate));
   const entry = r.spans.find((s) => s.parent === "00f067aa0ba902b7");
-  assert.equal(entry.service, "footprints-checkout");
+  assert.equal(entry.service, "skyward-checkout");
   assert.equal(entry.kind, 2);
   assert.equal(entry.attributes["http.response.status_code"], 200);
   assert.equal(entry.attributes["order.value"], 1087);
@@ -249,7 +249,7 @@ test("the same order filled in by an agent: 500, and the trace says why", async 
   assert.ok(!r.body.includes("typing"), "the cause is not told to the caller");
   const failed = r.spans.filter((s) => s.status?.code === 2);
   assert.deepEqual(failed.map((s) => `${s.service} ${s.name}`).sort(), [
-    "footprints-checkout POST /api/checkout", "footprints-checkout POST /authorize", "footprints-payment POST /authorize", "footprints-payment risk.score",
+    "skyward-checkout POST /api/checkout", "skyward-checkout POST /authorize", "skyward-payment POST /authorize", "skyward-payment risk.score",
   ]);
   const exceptions = r.spans.flatMap((s) => s.events.map((e) => ({ span: s.name, ...e.attributes })));
   assert.deepEqual(exceptions, [{ span: "risk.score", "exception.type": "RiskScoreError", "exception.message": "Cannot score the order: typing speed is not a number" }]);
