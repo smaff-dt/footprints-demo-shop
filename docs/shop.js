@@ -3,6 +3,16 @@
 (function () {
   var BASE = document.documentElement.getAttribute("data-base") || "./";
 
+  // Behind the proxy (proxy/) the shop has a backend for cart and checkout, and the
+  // page says so. On GitHub Pages it has none: everything stays in the browser.
+  var BACKEND = document.documentElement.getAttribute("data-backend") === "on";
+  function post(path, data) {
+    return fetch(BASE + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(data) });
+  }
+  function cartItems() {
+    return readCart().map(function (l) { return { id: l.id, qty: l.qty }; });
+  }
+
   // Busy wait: keeps the page from reacting, like heavy code on a real site.
   function busy(ms) {
     var end = performance.now() + ms;
@@ -158,6 +168,15 @@
       body.appendChild(tr);
     });
     document.getElementById("cart-total").textContent = "$" + total;
+    // The backend's price is the one that counts.
+    if (BACKEND && lines.length) {
+      post("api/cart", { items: cartItems() })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (priced) {
+          if (priced) document.getElementById("cart-total").textContent = "$" + priced.total;
+        })
+        .catch(function () { /* the browser's total stays */ });
+    }
     // FRICTION (error after click): the coupon service is missing, so the
     // request fails (404) and the page throws an error.
     document.getElementById("apply-coupon").addEventListener("click", function () {
@@ -185,8 +204,14 @@
     document.getElementById("zip").addEventListener("input", function () {
       busy(300);
     });
-    form.addEventListener("submit", function (e) {
-      e.preventDefault();
+    // How the form was typed, for the backend's risk check: how many keys, in how long.
+    var keys = 0, firstKey = 0, lastKey = 0;
+    form.addEventListener("keydown", function (e) {
+      keys++;
+      firstKey = firstKey || e.timeStamp;
+      lastKey = e.timeStamp;
+    });
+    function confirmed() {
       // The order, kept until the confirmation page reports it to Dynatrace.
       try {
         sessionStorage.setItem("demo-last-order", JSON.stringify(readCart()));
@@ -195,6 +220,24 @@
       }
       writeCart([]);
       location.href = BASE + "order-confirmed";
+    }
+    form.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!BACKEND) return confirmed();
+      var button = document.getElementById("place-order");
+      var message = document.getElementById("checkout-message");
+      button.disabled = true;
+      message.textContent = "";
+      // What was typed (name, address, card) never leaves the browser.
+      post("api/checkout", { items: cartItems(), form: { keystrokes: keys, typingMs: Math.round(lastKey - firstKey) } })
+        .then(function (r) {
+          if (!r.ok) throw new Error("HTTP " + r.status);
+          confirmed();
+        })
+        .catch(function () {
+          button.disabled = false;
+          message.textContent = "Sorry, we could not place your order. Please try again.";
+        });
     });
   }
 

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { inRollout, riskScore } from "../src/shop-api.mjs";
 import { blockRule, identify, inRanges, isRateLimited, pageGroup, parseIp, parseRanges } from "../src/rules.mjs";
 
 const CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
@@ -29,7 +30,7 @@ test("pageGroup", () => {
     "/footprints-demo-shop/checkout": "checkout",
     "/footprints-demo-shop/order-confirmed": "ordine",
     "/footprints-demo-shop/img/SKY-130.svg": "risorsa",
-    "/footprints-demo-shop/api/coupon": "altro",
+    "/footprints-demo-shop/api/coupon": "api",
     "/footprints-demo-shop-2/cart": "altro",
     "/robots.txt": "file_agenti",
     "/.well-known/ucp": "file_agenti",
@@ -65,4 +66,20 @@ test("IP ranges", () => {
   assert.equal(inRanges("not an ip", ranges), false);
   assert.equal(parseIp("::1").value, 1n);
   assert.equal(parseIp("300.1.1.1"), null);
+});
+
+test("risk check: a person typing passes, a form filled in one go breaks it", () => {
+  assert.equal(riskScore({ keystrokes: 80, typingMs: 14000 }), 0);
+  assert.equal(riskScore({ keystrokes: 80, typingMs: 800 }), 0.9);
+  assert.throws(() => riskScore({ keystrokes: 0, typingMs: 0 }), /not a number/);
+  assert.throws(() => riskScore(undefined), /not a number/);
+});
+
+test("rollout: same visit, same answer; about the share asked for", () => {
+  const visits = Array.from({ length: 2000 }, () => crypto.randomUUID());
+  const on = visits.filter((v) => inRollout(v, 0.6));
+  assert.ok(on.every((v) => inRollout(v, 0.6)));
+  assert.ok(Math.abs(on.length / 2000 - 0.6) < 0.06, String(on.length));
+  assert.equal(visits.some((v) => inRollout(v, 0)), false);
+  assert.equal(visits.every((v) => inRollout(v, 1)), true);
 });

@@ -14,7 +14,7 @@ should show. Nothing is for sale.
 | The Dynatrace RUM JavaScript tag, first in every page's `<head>` | `site/rum-tag.html` |
 | Simulated visitors (Playwright) | `sim/visit.mjs`, probabilities in `sim/config.json` |
 | What Footprints should show, and who the visitors really were | `sim/report.mjs` |
-| Server side: a Cloudflare Worker that logs every request to Dynatrace, with bot rules (403, 429); see [proxy/README.md](proxy/README.md) | `proxy/` |
+| Server side: a Cloudflare Worker that logs every request to Dynatrace, with bot rules (403, 429) and a traced backend for cart and checkout; see [proxy/README.md](proxy/README.md) | `proxy/` |
 | Simulated crawlers, for the proxy | `sim/crawl.mjs` |
 | 150 visits per run on GitHub Actions; logs on the `logs` branch | `.github/workflows/visitors.yml` |
 

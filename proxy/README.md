@@ -5,7 +5,8 @@ agents don't run JavaScript, so Dynatrace RUM never sees them: the Worker does. 
 
 1. serves the GitHub Pages site under the same path (`/footprints-demo-shop/…`);
 2. applies a few bot rules, which give real 403s and 429s;
-3. sends one log record per request to Dynatrace, after the answer has left.
+3. sends one log record per request to Dynatrace, after the answer has left;
+4. is the shop's backend for cart and checkout, with an OpenTelemetry trace per call.
 
 It sees only what goes through its own address. Visits to
 `smaff-dt.github.io` still bypass it.
@@ -14,8 +15,8 @@ It sees only what goes through its own address. Visits to
 
 | `ax.block.rule` | Answer | Who, where |
 | --- | --- | --- |
-| `crawler-su-acquisto` | 403 | Training and search crawlers and other bots, on cart, checkout and order pages |
-| `strumenti-automatici` | 403 | Scripts (curl, python-requests, headless Chrome…) and requests without a user agent, on product, cart, checkout and order pages |
+| `crawler-su-acquisto` | 403 | Training and search crawlers and other bots, on cart, checkout, order pages and the shop API |
+| `strumenti-automatici` | 403 | Scripts (curl, python-requests, headless Chrome…) and requests without a user agent, on product, cart, checkout, order pages and the shop API |
 | `limite-richieste` | 429 | Crawlers, other bots and scripts, over about 20 pages a minute per bot and IP |
 | `regola-demo` | 403 | What `BLOCK_EXTRA` in `wrangler.jsonc` says, e.g. `OAI-SearchBot:prodotto`; off by default |
 | `origine` | 403, 429 | Not ours: GitHub Pages answered so |
@@ -25,26 +26,65 @@ to the checkout and are not rate limited. Browsers are never blocked or limited,
 normal Chrome user agent passes as a browser here. Cloudflare counts the limit
 per location and approximately.
 
+## The backend (`src/shop-api.mjs`)
+
+| Path | Does |
+| --- | --- |
+| `POST …/api/cart` | Prices the cart; called when the cart page opens |
+| `POST …/api/checkout` | Prices and authorizes an order; called by Place order |
+| `GET …/api/coupon` | 404: the coupon service is missing, as on GitHub Pages |
+
+Pages served by the Worker carry `data-backend="on"`, which makes `shop.js` call
+it. On GitHub Pages there is no backend and orders stay in the browser, as before.
+What visitors type (name, address, card) never leaves the browser.
+
+The traces have three services: `footprints-checkout` calls `footprints-cart` and
+`footprints-payment`. They are modules of this one Worker, and their latency is made
+up; calls, errors and exceptions are what really happened.
+
+### The fault that hits agents, not people
+
+The payment service has a new risk check, on for 60% of the visits
+(`RISK_CHECK_SHARE`; a visit always gets the same answer). It scores how fast the
+form was typed. Agents fill it in one go, with no key pressed: 0 ms / 0 keys is not
+a number, the check throws `RiskScoreError` and the order gets a 500. Nothing looks
+at the user agent, so undeclared agents fail too, and so would a person whose
+browser autofills the whole form. `RISK_CHECK_SHARE: "0"` is the fix.
+
+In the simulator the visit has `checkoutError: true` and ends there. **Agents'
+orders drop by about 60%** compared with GitHub Pages: the days before and after the
+switch to the Worker are not comparable.
+
+### From the browser to the backend
+
+The Dynatrace RUM JavaScript adds `traceparent` and `tracestate` to same-origin
+fetch calls. The Worker continues that trace, so the RUM request event and the spans
+share `trace.id`. Page loads cannot be linked: without OneAgent, only fetch and XHR
+can ([docs](https://docs.dynatrace.com/docs/observe/digital-experience/rum/concepts/frontend-backend-linking)).
+The spans carry no Kubernetes fields: queries must use `service.name`.
+
 ## What it sends
 
-Logs with `log.source = "footprints-proxy"`:
+Traces go to `/api/v2/otlp/v1/traces` (protobuf). Logs with `log.source = "footprints-proxy"`:
 
 | Field | Meaning |
 | --- | --- |
 | `url.path`, `http.request.method`, `http.response.status_code`, `http.response.body.size` | The request and its answer (size before compression) |
-| `ax.ttfb.ms` | Until GitHub Pages started to answer; missing when the Worker answered by itself |
+| `ax.ttfb.ms` | Until GitHub Pages started to answer, or the backend's answer time; missing when the Worker answered by itself |
 | `user_agent.original`, `ax.client.kind`, `ax.client.name` | Kind: `crawler_ai`, `bot`, `strumento`, `browser` |
 | `ax.crawler.provider`, `ax.crawler.family` | AI crawlers only; families as in the `ax.crawler.daily` contract |
 | `ax.verified` | The IP is in the provider's published ranges (OpenAI, Anthropic, Perplexity); missing when unknown |
-| `ax.page.group` | `home`, `prodotto`, `carrello`, `checkout`, `ordine`, `file_agenti`, `risorsa` (images, styles), `altro` |
+| `ax.page.group` | `home`, `prodotto`, `carrello`, `checkout`, `ordine`, `file_agenti`, `api` (the backend), `risorsa` (images, styles), `altro` |
 | `ax.block.rule` | See above |
 | `ax.simulated`, `ax.visit` | From the simulators; `ax.visit` is the `fp_visit` id, kept in a cookie for the whole visit, so a request joins its RUM session and the simulator's log |
+| `trace_id`, `span_id` | Backend calls only: the trace of the call |
 | `client.asn`, `client.org`, `client.country`, `ax.referrer.host` | Where it comes from |
 
 No client IP addresses, query strings or cookies are sent.
 
 `dql/crawler-daily.dql` turns the logs into `ax.crawler.daily` rows;
-`dql/blocks.dql` lists the 403s and 429s by rule.
+`dql/blocks.dql` lists the 403s and 429s by rule; `dql/checkout-failures.dql` goes
+from refused orders to the exception and the RUM sessions behind them.
 
 ## Try it locally
 
@@ -59,8 +99,9 @@ stand-in for Dynatrace: nothing leaves the machine.
 
 ## Publish
 
-Needs a free Cloudflare account (100,000 requests a day) and a Dynatrace access
-token with the `logs.ingest` scope.
+Needs a free Cloudflare account (100,000 requests a day) and one Dynatrace access
+token with the scopes `logs.ingest` and `openTelemetryTrace.ingest` (or a platform
+token with `openpipeline:logs:ingest` and `openpipeline:traces:ingest`).
 
 ```bash
 cd proxy
@@ -77,7 +118,7 @@ simulated crawlers and look for the logs:
 
 ```bash
 node ../sim/crawl.mjs --site https://footprints-shop.<account>.workers.dev/footprints-demo-shop/
-npx wrangler tail                       # shows "Log not sent: …" if Dynatrace refuses them
+npx wrangler tail                       # shows "Log not sent" or "Trace not sent" if Dynatrace refuses them
 ```
 
 Last, set the repository variable `SHOP_SITE` (Settings › Secrets and variables ›

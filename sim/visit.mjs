@@ -287,7 +287,12 @@ async function visit(n) {
     await record();
     const ok = await click(selector, key);
     if (!ok) return false;
-    await page.waitForURL((u) => pathOf(u.toString()) !== view.path || u.toString().includes("#"), { timeout: 8000 }).catch(() => {});
+    const failed = page.locator("#checkout-message:not(:empty)");
+    await Promise.race([
+      page.waitForURL((u) => pathOf(u.toString()) !== view.path || u.toString().includes("#"), { timeout: 8000 }),
+      ...(key === "place-order" ? [failed.waitFor({ timeout: 8000 })] : []),
+    ]).catch(() => {});
+    if (key === "place-order" && (await failed.isVisible().catch(() => false))) log.checkoutError = true; // the backend refused the order
     if (pathOf(page.url()) !== view.path) await enter();
     return true;
   }
@@ -532,7 +537,7 @@ async function visit(n) {
     if (order) {
       const ok = await go("#place-order", "place-order");
       if (ok && view.path.startsWith("/order-confirmed")) log.converted = true;
-      return ok;
+      return ok && !log.checkoutError; // whoever cannot order leaves
     }
     return false;
   }
@@ -598,7 +603,7 @@ async function visit(n) {
       await type("#card", "card", "4111111111111111");
       const ok = await go("#place-order", "place-order");
       if (ok && view.path.startsWith("/order-confirmed")) log.converted = true;
-      return ok;
+      return ok && !log.checkoutError; // whoever cannot order leaves
     }
     if (p.startsWith("/order-confirmed")) log.converted = true;
     return false;

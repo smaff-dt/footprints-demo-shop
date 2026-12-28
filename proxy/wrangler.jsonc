@@ -11,7 +11,10 @@
     "BASE_PATH": "/footprints-demo-shop",
     // Extra 403s for the demo, "crawler:page group" separated by commas,
     // e.g. "OAI-SearchBot:prodotto" (a WAF rule that shuts ChatGPT search out).
-    "BLOCK_EXTRA": ""
+    "BLOCK_EXTRA": "",
+    // Share of the orders that go through the payment service's new risk check, which
+    // breaks on agents (src/shop-api.mjs). "0" is the fix.
+    "RISK_CHECK_SHARE": "0.6"
   },
   // DT_ENV_URL and DT_TOKEN are secrets (wrangler secret put): this repository is public.
   "ratelimits": [

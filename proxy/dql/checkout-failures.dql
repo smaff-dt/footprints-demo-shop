@@ -1,0 +1,21 @@
+// Orders refused by the backend, people and agents apart, with the cause and the
+// RUM session behind each: browser request → trace → service → exception.
+fetch spans, from: now()-24h
+| filter service.name == "footprints-checkout" and http.route == "/api/checkout" and span.kind == "server"
+| fieldsAdd trace = toString(trace.id)
+| lookup [
+    fetch spans, from: now()-24h
+    | filter service.name == "footprints-payment" and isNotNull(span.events)
+    | expand span.events
+    | filter span.events[span_event.name] == "exception"
+    | fields trace = toString(trace.id), service = service.name, message = toString(span.events[exception.message])
+  ], sourceField: trace, lookupField: trace, prefix: "cause."
+| lookup [
+    fetch user.events, from: now()-24h
+    | filter characteristics.has_request and endsWith(url.path, "/api/checkout")
+    | fields trace = toString(trace.id), session = dt.rum.session.id
+  ], sourceField: trace, lookupField: trace, prefix: "rum."
+| summarize orders = count(), refused = countIf(toLong(http.response.status_code) >= 500),
+            with_rum_session = countIf(isNotNull(rum.session)),
+            by: { ax.client.kind, cause.service, cause.message }
+| sort refused desc

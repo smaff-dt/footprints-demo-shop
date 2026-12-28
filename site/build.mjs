@@ -234,7 +234,7 @@ writeFileSync(
     <div class="field"><label for="city">City</label><input id="city" required></div>
     <div class="field"><label for="zip">Zip code</label><input id="zip" required></div>
     <div class="field wide"><label for="card">Card number</label><input id="card" inputmode="numeric" required></div>
-    <div class="field wide"><button class="btn btn-primary" id="place-order" type="submit">Place order</button></div>
+    <div class="field wide"><button class="btn btn-primary" id="place-order" type="submit">Place order</button><div class="message" id="checkout-message" role="alert"></div></div>
   </form>
 </div>`,
   }),

@@ -2,7 +2,7 @@
 // Pure functions, no Worker APIs: tested in test/rules.test.mjs.
 // Values of the ax.* fields follow the ax.crawler.daily contract of Lense.
 
-export const CONFIG_VERSION = "footprints-proxy-v1";
+export const CONFIG_VERSION = "footprints-proxy-v2";
 
 const OPENAI = "https://openai.com/";
 // `ips`: the provider's published IP ranges, to tell the real crawler from a borrowed user agent.
@@ -45,6 +45,7 @@ export function pageGroup(path, base) {
   if (/^\/(robots|llms|llms-full)\.txt$/.test(path) || path.startsWith("/.well-known/")) return "file_agenti";
   if (path !== base && !path.startsWith(`${base}/`)) return "altro";
   const p = path.slice(base.length).replace(/\.html$/, "");
+  if (p.startsWith("/api/")) return "api";
   if (p === "" || p === "/" || p === "/index") return "home";
   if (/\.\w+$/.test(p)) return "risorsa";
   if (p.startsWith("/product/")) return "prodotto";
@@ -54,7 +55,7 @@ export function pageGroup(path, base) {
   return "altro";
 }
 
-const PURCHASE = ["carrello", "checkout", "ordine"];
+const PURCHASE = ["carrello", "checkout", "ordine", "api"];
 
 /** The rule that answers 403, or null. Agents acting for a person may buy; crawlers and scripts may not. */
 export function blockRule(client, group, extra = "") {
