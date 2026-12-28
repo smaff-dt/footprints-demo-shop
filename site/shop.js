@@ -1,5 +1,5 @@
 // Behaviour shared by every page of the demo shop. The friction built in on
-// purpose is marked FRICTION: it is what the analytics should find.
+// purpose is marked FRICTION: it is what Footprints should find.
 (function () {
   var BASE = document.documentElement.getAttribute("data-base") || "./";
 
@@ -225,7 +225,15 @@
       e.preventDefault();
       if (!BACKEND) return confirmed();
       var button = document.getElementById("place-order");
+      // Made here, not in the page: on GitHub Pages the checkout stays as it was.
       var message = document.getElementById("checkout-message");
+      if (!message) {
+        message = document.createElement("div");
+        message.className = "message";
+        message.id = "checkout-message";
+        message.setAttribute("role", "alert");
+        button.parentNode.appendChild(message);
+      }
       button.disabled = true;
       message.textContent = "";
       // What was typed (name, address, card) never leaves the browser.

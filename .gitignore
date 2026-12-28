@@ -1,6 +1,7 @@
 node_modules/
 logs/
 run.jsonl
+run-lense.jsonl
 logbook/
 report.md
 .wrangler/

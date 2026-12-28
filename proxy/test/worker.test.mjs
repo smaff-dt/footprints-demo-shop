@@ -86,7 +86,7 @@ before(async () => {
     process.execPath,
     [`${here}../node_modules/wrangler/bin/wrangler.js`, "dev", "--port", port, "--ip", "127.0.0.1", "--inspector-port", "0", "--show-interactive-dev-session=false", "--persist-to", state,
       "--var", `ORIGIN:http://127.0.0.1:${shopPort}`, "--var", `DT_ENV_URL:http://127.0.0.1:${dtPort}/`, "--var", "DT_TOKEN:dt0c01.test",
-      "--var", "BLOCK_EXTRA:OAI-SearchBot:prodotto", "--var", "RISK_CHECK_SHARE:1"],
+      "--var", "BLOCK_EXTRA:OAI-SearchBot:prodotto", "--var", "RISK_CHECK_SHARE:1", "--var", "RUM_TAG_SRC:https://rum.example/jstag/lense.js"],
     { cwd: `${here}..`, env: { ...process.env, WRANGLER_SEND_METRICS: "false", CI: "1", HTTPS_PROXY: "", https_proxy: "", HTTP_PROXY: "", http_proxy: "" } },
   );
   let output = "";
@@ -131,7 +131,13 @@ async function visit(path, userAgent, { method = "GET", headers = {}, body } = {
 test("a person gets the shop, marked as having a backend; one record goes to Dynatrace", async () => {
   const r = await visit(`${BASE}/product/SKY-130?email=someone@example.com`, CHROME, { headers: { cookie: "dtCookie=secret", referer: "https://chatgpt.com/c/123" } });
   assert.equal(r.status, 200);
-  assert.equal(r.body.toString(), PRODUCT.toString().replace("<html ", '<html data-backend="on" '));
+  // Only what tells the two uses apart: Lense's RUM frontend, never Footprints'.
+  const original = PRODUCT.toString();
+  const [footprintsTag] = original.match(/<script[^>]*jstag[^>]*><\/script>/);
+  assert.equal(r.body.toString(), original
+    .replace("<html ", '<html data-backend="on" ')
+    .replace(footprintsTag, '<script type="text/javascript" src="https://rum.example/jstag/lense.js" crossorigin="anonymous"></script>')
+    .replace("Demo store for testing Footprints.", "Demo store."));
   assert.equal(r.sent.url, "/api/v2/logs/ingest");
   assert.equal(r.sent.headers.authorization, "Api-Token dt0c01.test");
   assert.equal(r.log["http.response.status_code"], 200);

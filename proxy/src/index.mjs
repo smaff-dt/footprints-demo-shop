@@ -84,8 +84,7 @@ async function respond(request, url, env, client, group, started, visit) {
   }
   const size = body.byteLength;
   if (origin.status === 200 && origin.headers.get("content-type")?.startsWith("text/html")) {
-    // Tells shop.js that there is a backend here; on GitHub Pages there is none.
-    body = new TextDecoder().decode(body).replace("<html ", '<html data-backend="on" ');
+    body = forLense(new TextDecoder().decode(body), env);
   }
   const response = new Response(size ? body : null, { status: origin.status, headers: origin.headers });
   // The body is already decompressed: Cloudflare compresses it again for the client.
@@ -94,6 +93,19 @@ async function respond(request, url, env, client, group, started, visit) {
   const location = response.headers.get("location");
   if (location?.startsWith(env.ORIGIN)) response.headers.set("location", location.slice(env.ORIGIN.length));
   return { response, rule: origin.status === 403 || origin.status === 429 ? "origine" : null, size, ttfb };
+}
+
+/**
+ * The same pages serve two uses: on GitHub Pages they are Footprints' test site, here
+ * they are Lense's. So here they report to a RUM frontend of their own (RUM_TAG_SRC);
+ * without one they report to none, never to Footprints'.
+ */
+function forLense(html, env) {
+  const tag = env.RUM_TAG_SRC ? `<script type="text/javascript" src="${env.RUM_TAG_SRC}" crossorigin="anonymous"></script>` : "";
+  return html
+    .replace("<html ", '<html data-backend="on" ') // tells shop.js that there is a backend
+    .replace(/<script\b[^>]*\bsrc="[^"]*\/jstag\/[^"]*"[^>]*><\/script>/, () => tag)
+    .replace("Demo store for testing Footprints.", "Demo store.");
 }
 
 const isSimulated = (request, visit) => !!visit || request.headers.has("x-fp-sim");

@@ -16,9 +16,10 @@ permissions:
   contents: write
 
 env:
-  # The shop behind the proxy (proxy/README.md). The repository variable SHOP_SITE sends
-  # the visitors elsewhere, e.g. straight to GitHub Pages.
-  SHOP_SITE: ${{ vars.SHOP_SITE || 'https://skyward-shop.skyward-demo.workers.dev/footprints-demo-shop/' }}
+  # Two uses, two groups of visitors, two RUM frontends: Footprints is checked on GitHub
+  # Pages, Lense on the same shop behind the proxy (proxy/README.md). Keep them apart.
+  SHOP_SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
+  LENSE_SITE: https://skyward-shop.skyward-demo.workers.dev/footprints-demo-shop/
 
 concurrency:
   group: visitors
@@ -64,11 +65,17 @@ jobs:
             --site "$SHOP_SITE" \
             --visits "${{ github.event.inputs.visits || '150' }}" \
             --log run.jsonl
-      - name: Send the simulated crawlers
-        # They only make sense behind the proxy: RUM does not see them.
-        if: steps.tag.outputs.ready == 'true' && !contains(env.SHOP_SITE, '.github.io')
+      - name: Visit the shop behind the proxy, for Lense
+        # Whatever happens here, Footprints' visits above are saved.
+        if: steps.tag.outputs.ready == 'true'
         continue-on-error: true
-        run: node sim/crawl.mjs --site "$SHOP_SITE"
+        timeout-minutes: 15
+        env:
+          QUIET: "1"
+        run: |
+          curl -fsS "$LENSE_SITE" | grep -q "Skyward"
+          node sim/visit.mjs --site "$LENSE_SITE" --visits "${{ github.event.inputs.visits || '150' }}" --log run-lense.jsonl
+          node sim/crawl.mjs --site "$LENSE_SITE"
       - name: Append to the logs branch
         if: steps.tag.outputs.ready == 'true'
         run: |
@@ -82,9 +89,10 @@ jobs:
             else
               git worktree add -q --orphan -b logs logbook
             fi
-            mkdir -p logbook/logs
+            mkdir -p logbook/logs logbook/logs-lense
             cat run.jsonl >> "logbook/logs/$day.jsonl"
-            (cd logbook && git add logs && git commit -qm "Visits $(date -u +%FT%H:%MZ)" && git push -q origin HEAD:logs) && break
+            if [ -f run-lense.jsonl ]; then cat run-lense.jsonl >> "logbook/logs-lense/$day.jsonl"; fi
+            (cd logbook && git add . && git commit -qm "Visits $(date -u +%FT%H:%MZ)" && git push -q origin HEAD:logs) && break
             git worktree remove --force logbook
             sleep $((attempt * 10))
           done

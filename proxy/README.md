@@ -11,10 +11,21 @@ agents don't run JavaScript, so Dynatrace RUM never sees them: the Worker does. 
 It sees only what goes through its own address. Visits to
 `smaff-dt.github.io` still bypass it.
 
-What Dynatrace shows of it is named after the shop, Skyward Optics. The path keeps the
-repository's name, and the RUM frontend is still `Footprints_demo_shop`: page rules
-and past data depend on both. The first data, of 28 December 2026, has
-services and logs called `footprints-*`.
+## Two uses, kept apart
+
+| | Footprints | Lense |
+| --- | --- | --- |
+| Address | `smaff-dt.github.io/footprints-demo-shop/` | This Worker |
+| RUM frontend | `Footprints_demo_shop` (`site/rum-tag.html`) | Its own (`RUM_TAG_SRC` in `wrangler.jsonc`) |
+| Simulated visitors | 150 per run, logged in `logs/` (branch `logs`) | 150 more, logged in `logs-lense/` |
+| Backend, bot rules, failing orders | No | Yes |
+
+Footprints tells pages apart by their full address, and its snapshots belong to one
+address: its visitors must stay on GitHub Pages. The Worker replaces the RUM tag in the
+pages it serves; without `RUM_TAG_SRC` it leaves it out.
+
+The first data, of 28 December 2026, has services and logs called `footprints-*`, and
+150 visits to the Worker recorded in Footprints' frontend.
 
 ## Bot rules (`src/rules.mjs`)
 
@@ -57,8 +68,7 @@ at the user agent, so undeclared agents fail too, and so would a person whose
 browser autofills the whole form. `RISK_CHECK_SHARE: "0"` is the fix.
 
 In the simulator the visit has `checkoutError: true` and ends there. **Agents'
-orders drop by about 60%** compared with GitHub Pages: the days before and after the
-switch to the Worker are not comparable.
+orders are about 60% fewer** than on GitHub Pages.
 
 ### From the browser to the backend
 
@@ -126,7 +136,5 @@ node ../sim/crawl.mjs --site https://skyward-shop.<account>.workers.dev/footprin
 npx wrangler tail                       # shows "Log not sent" or "Trace not sent" if Dynatrace refuses them
 ```
 
-The scheduled visitors and the simulated crawlers go through the Worker: its
-address is in `.github/workflows/visitors.yml`. To send the visitors straight to
-GitHub Pages again, set the repository variable `SHOP_SITE` (Settings › Secrets and
-variables › Actions › Variables) to that address, with the final `/`.
+The scheduled run (`.github/workflows/visitors.yml`) sends Lense's visitors and the
+simulated crawlers to `LENSE_SITE`, after Footprints' own.
