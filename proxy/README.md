@@ -16,7 +16,7 @@ It sees only what goes through its own address. Visits to
 | | Footprints | Lense |
 | --- | --- | --- |
 | Address | `smaff-dt.github.io/footprints-demo-shop/` | This Worker |
-| RUM frontend | `Footprints_demo_shop` (`site/rum-tag.html`) | Its own (`RUM_TAG_SRC` in `wrangler.jsonc`) |
+| RUM frontend | `Footprints_demo_shop` (`site/rum-tag.html`) | `Skyward Optics` (`RUM_TAG_SRC` in `wrangler.jsonc`) |
 | Simulated visitors | 150 per run, logged in `logs/` (branch `logs`) | 150 more, logged in `logs-lense/` |
 | Backend, bot rules, failing orders | No | Yes |
 

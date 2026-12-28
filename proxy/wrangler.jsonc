@@ -12,9 +12,9 @@
     // Extra 403s for the demo, "crawler:page group" separated by commas,
     // e.g. "OAI-SearchBot:prodotto" (a WAF rule that shuts ChatGPT search out).
     "BLOCK_EXTRA": "",
-    // Address of the RUM JavaScript of Lense's own frontend (the src of its tag). Empty:
+    // Address of the RUM JavaScript of Lense's own frontend, "Skyward Optics" (the src of its tag). Empty:
     // no RUM at all, so that nothing here ends up in Footprints' frontend.
-    "RUM_TAG_SRC": "",
+    "RUM_TAG_SRC": "https://js-cdn.dynatracelabs.com/jstag/14868fa4215/bf07097uwi/47897e47b732c35f_complete.js",
     // Share of the orders that go through the payment service's new risk check, which
     // breaks on agents (src/shop-api.mjs). "0" is the fix.
     "RISK_CHECK_SHARE": "0.6"
