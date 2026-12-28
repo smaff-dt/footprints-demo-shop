@@ -16,8 +16,8 @@ env:
   LENSE_SITE: https://skyward-shop.skyward-demo.workers.dev/footprints-demo-shop/
 
 concurrency:
-  # The same as visitors.yml: they write to the same branch.
-  group: visitors
+  # Not visitors.yml's: Footprints' visits must never wait for these, nor be cancelled by them.
+  group: lense-visitors
   cancel-in-progress: false
 
 jobs:
