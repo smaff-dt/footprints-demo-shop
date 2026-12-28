@@ -97,6 +97,8 @@ before(async () => {
     if (i > 120) throw new Error(`wrangler dev did not start:\n${output}`);
     await new Promise((r) => setTimeout(r, 500));
   }
+  // The log of that first request, or the first test would count it as its own.
+  while (!ingested.length) await new Promise((r) => setTimeout(r, 20));
 });
 
 after(async () => {
