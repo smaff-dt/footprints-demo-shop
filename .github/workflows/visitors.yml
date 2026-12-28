@@ -16,9 +16,9 @@ permissions:
   contents: write
 
 env:
-  # The shop behind the proxy (proxy/README.md). The repository variable SHOP_SITE sends
-  # the visitors elsewhere, e.g. straight to GitHub Pages.
-  SHOP_SITE: ${{ vars.SHOP_SITE || 'https://footprints-shop.skyward-demo.workers.dev/footprints-demo-shop/' }}
+  # GitHub Pages: Footprints tells pages apart by their full address and expects these
+  # visitors here. Do not send them through the proxy (proxy/).
+  SHOP_SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/
 
 concurrency:
   group: visitors
