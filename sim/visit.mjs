@@ -292,7 +292,10 @@ async function visit(n) {
       page.waitForURL((u) => pathOf(u.toString()) !== view.path || u.toString().includes("#"), { timeout: 8000 }),
       ...(key === "place-order" ? [failed.waitFor({ timeout: 8000 })] : []),
     ]).catch(() => {});
-    if (key === "place-order" && (await failed.isVisible().catch(() => false))) log.checkoutError = true; // the backend refused the order
+    if (key === "place-order" && (await failed.isVisible().catch(() => false))) {
+      log.checkoutError = true; // the backend refused the order
+      await sleep(between(2500, 4000)); // reads the message: long enough for Session Replay to show it
+    }
     if (pathOf(page.url()) !== view.path) await enter();
     return true;
   }
