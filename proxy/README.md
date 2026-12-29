@@ -146,4 +146,4 @@ the Worker whose changes are encrypted in `trial/trial.enc`, so that whoever dev
 Lense does not know them. After that the shop goes back to normal by itself; the next
 `npx wrangler deploy` removes them. `lense-visitors.yml` sends the visitors on request.
 Once it is over, `node trial/publish.mjs --solution` prints what was changed.
-The first trial, of 28 December 2026, is in `trial/first-trial.md`; `trial.enc` holds the second.
+The first trial, of 28 December 2026, is in `trial/first-trial.md`; the second, of 29 December 2026, in `trial/second-trial.md`.
